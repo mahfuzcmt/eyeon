@@ -64,6 +64,7 @@ export default function HistoryTab({ imei }: { imei: string }) {
     setError(null);
     setSelectedId(null);
     setPlaying(false);
+    glide.current = null;
     setIdx(0);
     (async () => {
       try {
@@ -91,7 +92,29 @@ export default function HistoryTab({ imei }: { imei: string }) {
     };
   }, [imei, range]);
 
-  const stride = useMemo(() => Math.max(1, Math.floor(points.length / 150)), [points.length]);
+  /** Metres travelled up to each point. */
+  const cum = useMemo(() => {
+    const out = [0];
+    for (let i = 1; i < points.length; i++) out.push(out[i - 1] + metersBetween(points[i - 1], points[i]));
+    return out;
+  }, [points]);
+
+  // One step of the player covers the same distance each time (the whole route in about 150
+  // steps), not the same number of points: points lie 15 m apart on foot and hundreds of metres
+  // apart in a vehicle, so stepping by points made the arrow crawl and then leap. The map moves
+  // the arrow along the line for the length of a step, so steps need not be short to look
+  // smooth: faster speeds cover more ground per step at the same pace of 300 ms instead of ever
+  // shorter ticks (8x was a re-render and a message to the map every 75 ms, and still a jump
+  // each time).
+  const tickMs = speed === 1 ? 600 : 300;
+  const stepM = Math.max(15, (cum[cum.length - 1] ?? 0) / 150) * (speed <= 2 ? 1 : speed / 2);
+  /** Set by a step of the player: where the arrow glides from, and for how long. */
+  const glide = useRef<{ from: number; ms: number } | null>(null);
+  /** Any other change of position (seek, jump, start) is a jump, not a glide. */
+  const jump = (i: number) => {
+    glide.current = null;
+    setIdx(i);
+  };
 
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   useEffect(() => {
@@ -99,18 +122,18 @@ export default function HistoryTab({ imei }: { imei: string }) {
     if (!playing || points.length === 0) return;
     timer.current = setInterval(() => {
       setIdx((prev) => {
-        const next = prev + stride;
-        if (next >= points.length - 1) {
-          setPlaying(false);
-          return points.length - 1;
-        }
+        const last = points.length - 1;
+        let next = Math.min(prev + 1, last);
+        while (next < last && cum[next] - cum[prev] < stepM) next++;
+        glide.current = { from: prev, ms: tickMs };
+        if (next >= points.length - 1) setPlaying(false);
         return next;
       });
-    }, 600 / speed);
+    }, tickMs);
     return () => {
       if (timer.current) clearInterval(timer.current);
     };
-  }, [playing, speed, points.length, stride]);
+  }, [playing, tickMs, stepM, cum, points.length]);
 
   const route = useMemo<[number, number][]>(() => points.map((p) => [p.longitude, p.latitude]), [points]);
   const cur = points[idx];
@@ -123,12 +146,16 @@ export default function HistoryTab({ imei }: { imei: string }) {
   const seek = (e: GestureResponderEvent) => {
     if (points.length < 2) return;
     const f = Math.min(1, Math.max(0, e.nativeEvent.locationX / barW));
-    setIdx(Math.round(f * (points.length - 1)));
+    jump(Math.round(f * (points.length - 1)));
   };
 
   const moving = useMemo<MapPoint | null>(() => {
     const p = points[idx];
-    return p ? { lat: p.latitude, lng: p.longitude, course: p.course } : null;
+    if (!p) return null;
+    const at: MapPoint = { lat: p.latitude, lng: p.longitude, course: p.course };
+    const g = glide.current;
+    if (!g || g.from >= idx) return at;
+    return { ...at, ms: g.ms, path: points.slice(g.from + 1, idx + 1).map((q) => [q.latitude, q.longitude]) };
   }, [points, idx]);
 
   /** Move the playback marker to the point closest in time to a timeline event. */
@@ -146,7 +173,7 @@ export default function HistoryTab({ imei }: { imei: string }) {
         best = i;
       }
     });
-    setIdx(best);
+    jump(best);
   }
 
   return (
@@ -198,12 +225,12 @@ export default function HistoryTab({ imei }: { imei: string }) {
                 <Text style={styles.edgeTime}>{fmtTime(points[points.length - 1]?.ts, locale === "bn")}</Text>
               </View>
               <View style={styles.playbar}>
-                <CtlBtn icon="play-skip-back" label="Start" onPress={() => { setPlaying(false); setIdx(0); }} />
+                <CtlBtn icon="play-skip-back" label="Start" onPress={() => { setPlaying(false); jump(0); }} />
                 <CtlBtn
                   icon={playing ? "pause" : "play"}
                   label={playing ? "Pause" : "Play"}
                   onPress={() => {
-                    if (!playing && idx >= points.length - 1) setIdx(0);
+                    if (!playing && idx >= points.length - 1) jump(0);
                     setPlaying((p) => !p);
                   }}
                   big

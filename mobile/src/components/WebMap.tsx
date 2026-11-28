@@ -34,6 +34,12 @@ export interface MapPoint {
   lat: number;
   lng: number;
   course?: number;
+  /**
+   * Playback: glide to this point in `ms` milliseconds along `path` ([lat, lng] pairs ending at
+   * this point) instead of jumping. Left out for a seek or a jump.
+   */
+  ms?: number;
+  path?: [number, number][];
 }
 
 export interface MapCircle {
@@ -272,7 +278,7 @@ ${googleScripts}
   };
 
   // A WebView that was in the background can come back with a stale size: re-measure.
-  document.addEventListener('visibilitychange', function(){ landGlides(); if(!document.hidden) map.invalidateSize(); });
+  document.addEventListener('visibilitychange', function(){ landGlides(); endPlay(true); if(!document.hidden) map.invalidateSize(); });
 
   const markers = {};       // imei -> L.Marker
   let moving = null;         // playback marker
@@ -389,7 +395,7 @@ ${googleScripts}
   // Playback marker keeps the plain arrow (it marks a position on the route, not a person).
   function arrowIcon(color, course){
     return L.divIcon({className:'', iconSize:[26,26], iconAnchor:[13,13],
-      html: '<div class="veh" style="width:26px;height:26px;transform:rotate('+(course||0)+'deg)">'
+      html: '<div class="veh" style="width:26px;height:26px;transition:transform .25s linear;transform:rotate('+(course||0)+'deg)">'
         + '<svg width="26" height="26" viewBox="0 0 24 24"><path d="M12 2 L19 21 L12 16 L5 21 Z" fill="'+color+'" stroke="#0A1928" stroke-width="1.2"/></svg>'
         + '</div>'});
   }
@@ -398,6 +404,54 @@ ${googleScripts}
     const root = marker.getElement();
     const el = root && (root.querySelector('.ptr') || root.querySelector('.veh'));
     if(el) el.style.transform = 'rotate('+(course||0)+'deg)';
+  }
+
+  // Playback: the arrow travels along the recorded line between two steps of the player instead
+  // of jumping from point to point ("the playback is not smooth", 2026-11-28). The app sends the
+  // points of each step and how long the step lasts; the page moves the arrow frame by frame, at
+  // an even pace along that stretch, and turns it the short way round to the line's direction.
+  // Like the glide below, it must never be the only way the arrow arrives: a timer lands it when
+  // no frame comes, and so does hiding the page.
+  let play = null, playFrame = null, playTimer = null, playAngle = 0;
+  function turnPlay(course){
+    playAngle += ((course - playAngle) % 360 + 540) % 360 - 180;
+    rotate(moving, playAngle);
+  }
+  function endPlay(land){
+    if(playFrame){ cancelAnimationFrame(playFrame); playFrame = null; }
+    if(playTimer){ clearTimeout(playTimer); playTimer = null; }
+    if(land && play && moving) moving.setLatLng(play.pts[play.pts.length - 1]);
+    play = null;
+  }
+  function playStep(){
+    playFrame = null;
+    if(!play || !moving) return;
+    const f = Math.min(1, (performance.now() - play.start) / play.ms);
+    const d = f * play.total;
+    let i = 0;
+    while(i < play.cum.length - 2 && play.cum[i + 1] < d) i++;
+    const a = play.pts[i], b = play.pts[i + 1], len = play.cum[i + 1] - play.cum[i];
+    const k = len > 0 ? Math.min(1, (d - play.cum[i]) / len) : 1;
+    moving.setLatLng([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]);
+    if(len > 3) turnPlay(play.dir[i]);
+    if(f >= 1){ endPlay(false); return; }
+    playFrame = requestAnimationFrame(playStep);
+  }
+  function startPlay(path, ms){
+    const from = moving.getLatLng();
+    endPlay(false);
+    const pts = [[from.lat, from.lng]].concat(path), cum = [0], dir = [];
+    for(let i = 1; i < pts.length; i++){
+      const y = (pts[i][0] - pts[i-1][0]) * 111320;
+      const x = (pts[i][1] - pts[i-1][1]) * 111320 * Math.cos(pts[i][0] * Math.PI / 180);
+      cum.push(cum[i-1] + Math.sqrt(x*x + y*y));
+      dir.push((Math.atan2(x, y) * 180 / Math.PI + 360) % 360);
+    }
+    const total = cum[cum.length - 1];
+    if(total < 0.5){ moving.setLatLng(pts[pts.length - 1]); return; }
+    play = { pts: pts, cum: cum, dir: dir, total: total, start: performance.now(), ms: ms };
+    playFrame = requestAnimationFrame(playStep);
+    playTimer = setTimeout(function(){ playTimer = null; if(play) endPlay(true); }, ms + 500);
   }
 
   // A person's marker glides to its new position instead of jumping. The glide is kept short
@@ -582,10 +636,16 @@ ${googleScripts}
         iconSize:[26,26], iconAnchor:[13,13]})}).addTo(map));
     },
     setMoving(pt){
-      if(!pt){ if(moving){moving.remove(); moving=null;} return; }
-      if(moving){ moving.setLatLng([pt.lat,pt.lng]); rotate(moving, pt.course); }
-      else { moving = L.marker([pt.lat,pt.lng],
-               {icon: arrowIcon('#fff', pt.course||0, ''), interactive:false}).addTo(map); }
+      if(!pt){ endPlay(false); if(moving){moving.remove(); moving=null;} return; }
+      if(!moving){
+        const at = (pt.ms && pt.path && pt.path.length) ? pt.path[0] : [pt.lat,pt.lng];
+        playAngle = pt.course || 0;
+        moving = L.marker(at, {icon: arrowIcon('#fff', playAngle, ''), interactive:false}).addTo(map);
+      }
+      if(pt.ms && pt.path && pt.path.length && !document.hidden){ startPlay(pt.path, pt.ms); return; }
+      endPlay(false);
+      moving.setLatLng([pt.lat,pt.lng]);
+      turnPlay(pt.course || 0);
     },
     setCircle(c){
       if(!c){ if(circle){circle.remove(); circle=null;} return; }
