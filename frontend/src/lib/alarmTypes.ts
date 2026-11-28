@@ -20,6 +20,7 @@ export const ALARM_TYPES: AlarmType[] = [
   "ROUTE_DEVIATION",
   "BACK_ON_ROUTE",
   "ROUTE_NOT_TAKEN",
+  "ROUTE_STOPPED",
   "CHARGE_REMINDER",
   "COLLISION",
   "ACC_ON",

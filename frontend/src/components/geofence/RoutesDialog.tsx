@@ -29,6 +29,15 @@ const SCHOOL_DAYS: number[] = [7, 1, 2, 3, 4];
 const LEVELS = ["INFO", "WARNING", "CRITICAL"] as const;
 type Level = (typeof LEVELS)[number];
 const MAX_ROUTES = 10;
+/** Roads of one route: the main one and up to three that are as good. */
+const MAX_LINES = 4;
+/** "Stopped on the way" after this many minutes at one spot; 0 = not watched. */
+const STOPS: number[] = [0, 5, 10, 15, 20, 30];
+/** One road of a route while it is being edited. */
+interface Draft {
+  taps: LatLng[];
+  snap: RouteSnap | null;
+}
 const ROUTE_COLOR = "#0F6B5C";
 const OTHER_COLOR = "#637370";
 
@@ -72,6 +81,10 @@ export function RoutesDialog({ place, onClose }: Props) {
   const [timeFrom, setTimeFrom] = useState("07:00");
   const [timeTo, setTimeTo] = useState("09:00");
   const [level, setLevel] = useState<Level>("WARNING");
+  const [stopMin, setStopMin] = useState(10);
+  /** The roads that are not being edited right now, by position; the one at `lineIdx` lives in taps / snap. */
+  const [drafts, setDrafts] = useState<Draft[]>([{ taps: [], snap: null }]);
+  const [lineIdx, setLineIdx] = useState(0);
   const [taps, setTaps] = useState<LatLng[]>([]);
   const [mode, setMode] = useState<RouteMode>("VEHICLE");
   const [width, setWidth] = useState(100);
@@ -171,6 +184,12 @@ export function RoutesDialog({ place, onClose }: Props) {
       setName(r.name ?? "");
       setOtherId(r.otherGeofenceId ?? "");
       setLevel(r.severity ?? "WARNING");
+      setStopMin(r.stopMinutes ?? 0);
+      const strip = (w: LatLng[]) => (r.direction === "TO" ? w.slice(0, -1) : w.slice(1));
+      setDrafts([
+        { taps: strip(pts), snap: { path: r.path, lengthM: r.lengthM, roads: true } },
+        ...(r.alternatives ?? []).map((a) => ({ taps: strip(a.waypoints), snap: { path: a.path, lengthM: 0, roads: true } })),
+      ]);
       setDays(r.weekdays ?? hours.days);
       setTimeFrom(r.timeFrom ?? hours.from);
       setTimeTo(r.timeTo ?? hours.to);
@@ -180,10 +199,13 @@ export function RoutesDialog({ place, onClose }: Props) {
       setName("");
       setOtherId("");
       setLevel("WARNING");
+      setStopMin(10);
+      setDrafts([{ taps: [], snap: null }]);
       setDays(hours.days);
       setTimeFrom(hours.from);
       setTimeTo(hours.to);
     }
+    setLineIdx(0);
     setTrips(null);
     setDirty(false);
   }, [saved, selectedId, defaultHours]);
@@ -277,6 +299,15 @@ export function RoutesDialog({ place, onClose }: Props) {
         dashArray: "6 8",
       }).addTo(group);
     }
+    drafts.forEach((d, i) => {
+      if (i === lineIdx || !d.snap || d.snap.path.length < 2) return;
+      L.polyline(d.snap.path.map((p) => [p.lat, p.lng] as [number, number]), {
+        color: ROUTE_COLOR,
+        weight: 4,
+        opacity: 0.55,
+        dashArray: "2 9",
+      }).addTo(group);
+    });
     const line = snap?.path ?? (waypoints.length >= 2 ? waypoints : []);
     if (line.length >= 2) {
       const latlngs = line.map((p) => [p.lat, p.lng] as [number, number]);
@@ -298,7 +329,7 @@ export function RoutesDialog({ place, onClose }: Props) {
         interactive: false,
       }).addTo(group);
     });
-  }, [snap, taps, waypoints, other, anchor, place.radiusM]);
+  }, [snap, taps, waypoints, other, anchor, place.radiusM, drafts, lineIdx]);
 
   // Frame a saved route when it is shown.
   useEffect(() => {
@@ -321,6 +352,36 @@ export function RoutesDialog({ place, onClose }: Props) {
     setMode(other.mode);
     setWidth(other.widthM);
     setSnap({ path: [...other.path].reverse(), lengthM: other.lengthM, roads: true });
+    setDirty(true);
+  };
+
+  /** The roads with the one being edited put back in its place. */
+  const allDrafts = (): Draft[] => drafts.map((d, i) => (i === lineIdx ? { taps, snap } : d));
+
+  /** Edit another road of this route (or start a new one at the end). */
+  const showLine = (next: number) => {
+    const all = allDrafts();
+    if (next >= all.length) all.push({ taps: [], snap: null });
+    snapSeq.current++;
+    skipSnap.current = true;
+    setSnapping(false);
+    setDrafts(all);
+    setLineIdx(next);
+    setTaps(all[next].taps);
+    setSnap(all[next].snap);
+    setDirty(true);
+  };
+
+  const removeLine = () => {
+    if (lineIdx === 0) return;
+    const all = allDrafts().filter((_, i) => i !== lineIdx);
+    snapSeq.current++;
+    skipSnap.current = true;
+    setSnapping(false);
+    setDrafts(all);
+    setLineIdx(0);
+    setTaps(all[0].taps);
+    setSnap(all[0].snap);
     setDirty(true);
   };
 
@@ -364,10 +425,6 @@ export function RoutesDialog({ place, onClose }: Props) {
     otherName ? (d === "TO" ? `${otherName} → ${place.name}` : `${place.name} → ${otherName}`) : title(d);
 
   const save = async () => {
-    if (!snap || waypoints.length < 2) {
-      setError(t("route.tapMore"));
-      return;
-    }
     if (days.length === 0) {
       setError(t("route.needDays"));
       return;
@@ -376,15 +433,27 @@ export function RoutesDialog({ place, onClose }: Props) {
       setError(t("route.timeOrder"));
       return;
     }
+    const all = allDrafts();
+    const main = all[0];
+    if (!main.snap || main.taps.length === 0) {
+      setError(t("route.mainFirst"));
+      return;
+    }
+    const withAnchor = (pts: LatLng[]) => (anchor ? (direction === "TO" ? [...pts, anchor] : [anchor, ...pts]) : pts);
     setBusy(true);
     setError(null);
     const body = {
       direction,
       name: name.trim() || autoName(direction, otherPlace?.name ?? null),
       mode,
-      waypoints,
-      path: snap.path,
+      waypoints: withAnchor(main.taps),
+      path: main.snap.path,
       widthM: width,
+      stopMinutes: stopMin || null,
+      alternatives: all
+        .slice(1)
+        .filter((d) => d.snap && d.taps.length > 0)
+        .map((d) => ({ waypoints: withAnchor(d.taps), path: d.snap!.path })),
       otherGeofenceId: otherId || null,
       weekdays: days,
       timeFrom,
@@ -422,7 +491,9 @@ export function RoutesDialog({ place, onClose }: Props) {
 
   const bn = locale === "bn";
   const km = snap ? formatNumber(Math.round(snap.lengthM / 100) / 10, locale) : null;
-  const canSave = !busy && !snapping && !!snap && waypoints.length >= 2;
+  // The main road must be drawn; an extra road left empty is simply not saved.
+  const mainDrawn = lineIdx === 0 ? !!snap && taps.length > 0 : !!drafts[0]?.snap && drafts[0].taps.length > 0;
+  const canSave = !busy && !snapping && mainDrawn;
   const dayNames = (list: number[]) => WEEK.filter((d) => list.includes(d)).map((d) => t(`day.${d}` as StringKey)).join(" ");
   const personName = (imei: string) => devices.find((d) => d.imei === imei)?.name || imei;
   const toggleDay = (d: number) => setDays((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
@@ -584,6 +655,52 @@ export function RoutesDialog({ place, onClose }: Props) {
             ))}
           </div>
           <p className="mt-1 text-[13px] text-ink-500">{t(`route.level.${level}` as StringKey)}</p>
+
+          <div className="mt-4 text-[14px] font-semibold text-ink-900">{t("route.stop")}</div>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {STOPS.map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={stopMin === m}
+                onClick={() => setStopMin(m)}
+                className={`rounded-full px-3 py-1.5 text-[14px] font-semibold ${stopMin === m ? "bg-brand-500 text-white" : "bg-white text-ink-700 ring-1 ring-surface-300"}`}
+              >
+                {m === 0 ? t("route.stopOff") : t("route.stopMin").replace("{n}", formatNumber(m, locale))}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-[13px] text-ink-500">{t("route.stopHint")}</p>
+
+          <div className="mt-4 text-[14px] font-semibold text-ink-900">{t("route.roads")}</div>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            {drafts.map((_, i) => (
+              <button
+                key={i}
+                type="button"
+                aria-pressed={lineIdx === i}
+                onClick={() => showLine(i)}
+                className={`rounded-full px-3 py-1.5 text-[14px] font-semibold ${lineIdx === i ? "bg-brand-500 text-white" : "bg-white text-ink-700 ring-1 ring-surface-300"}`}
+              >
+                {i === 0 ? t("route.roadMain") : t("route.roadOther").replace("{n}", formatNumber(i, locale))}
+              </button>
+            ))}
+            {drafts.length < MAX_LINES && (
+              <button
+                type="button"
+                className="rounded-full bg-white px-3 py-1.5 text-[14px] font-semibold text-brand-600 ring-1 ring-surface-300"
+                onClick={() => showLine(drafts.length)}
+              >
+                + {t("route.roadAdd")}
+              </button>
+            )}
+            {lineIdx > 0 && (
+              <button type="button" className="btn-ghost text-alarm-red" onClick={removeLine}>
+                {t("route.roadRemove")}
+              </button>
+            )}
+          </div>
+          <p className="mt-1 text-[13px] text-ink-500">{t("route.roadsHint")}</p>
 
           <div className="mt-4 rounded-xl bg-surface-100 p-3">
             <div className="text-[14px] font-semibold text-ink-900">{t("route.history")}</div>

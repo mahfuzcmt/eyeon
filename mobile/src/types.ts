@@ -215,6 +215,7 @@ export type AlarmType =
   | "ROUTE_DEVIATION"
   | "BACK_ON_ROUTE"
   | "ROUTE_NOT_TAKEN"
+  | "ROUTE_STOPPED"
   | "CHARGE_REMINDER"
   | "COLLISION"
   | "ACC_ON"
@@ -385,6 +386,10 @@ export interface PlaceRoute {
   timeTo?: string | null;
   /** Level of this route's "off the route" and "did not take the route" alerts. */
   severity?: RouteLevel;
+  /** "Stopped on the way" after this many minutes at one spot; null = not watched. */
+  stopMinutes?: number | null;
+  /** Other roads that are as good for the same trip (at most 3). */
+  alternatives?: { waypoints: LatLng[]; path: LatLng[] }[];
 }
 
 export type RouteLevel = "INFO" | "WARNING" | "CRITICAL";

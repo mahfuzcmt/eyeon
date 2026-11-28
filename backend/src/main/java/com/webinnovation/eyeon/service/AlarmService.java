@@ -58,7 +58,8 @@ public class AlarmService {
 
     /** Alerts of a drawn route: their severity is the parent's choice of how loud, not a call for a text. */
     private static boolean isRouteAlert(AlarmType type) {
-        return type == AlarmType.ROUTE_DEVIATION || type == AlarmType.ROUTE_NOT_TAKEN;
+        return type == AlarmType.ROUTE_DEVIATION || type == AlarmType.ROUTE_NOT_TAKEN
+                || type == AlarmType.ROUTE_STOPPED;
     }
 
     public static final Set<String> PROCESS_RESULTS = Set.of("HANDLED", "FALSE_ALARM", "NO_ACTION");
