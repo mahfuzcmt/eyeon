@@ -194,6 +194,17 @@ export default function PlaceRouteScreen() {
       setMode(r.mode);
       setWidth(r.widthM);
       setSnap({ path: r.path, lengthM: r.lengthM, roads: true });
+      // Open on the whole route: centred on the middle of its extent, zoomed by its length.
+      const lats = r.path.map((q) => q.lat);
+      const lngs = r.path.map((q) => q.lng);
+      if (lats.length > 1) {
+        setCenter({
+          lat: (Math.min(...lats) + Math.max(...lats)) / 2,
+          lng: (Math.min(...lngs) + Math.max(...lngs)) / 2,
+          zoom: r.lengthM < 800 ? 16 : r.lengthM < 2000 ? 15 : r.lengthM < 5000 ? 14 : r.lengthM < 12000 ? 13 : 12,
+          nonce: Date.now(),
+        });
+      }
       setRouteName(r.name ?? "");
       setOtherId(r.otherGeofenceId ?? "");
       setLevel(r.severity ?? "WARNING");
@@ -783,7 +794,8 @@ const styles = StyleSheet.create({
   },
   copyText: { color: colors.brand, fontSize: 15, fontWeight: "700", flexShrink: 1 },
   error: { color: colors.danger, fontSize: 14 },
-  routes: { flexGrow: 0 },
+  // flexShrink 0: on an iPhone the row was squeezed under the map and its second line was cut off
+  routes: { flexGrow: 0, flexShrink: 0 },
   routesRow: { gap: space.sm, paddingHorizontal: space.md, paddingBottom: space.sm },
   routeChip: {
     maxWidth: 240,

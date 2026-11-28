@@ -57,6 +57,9 @@ export default function MapScreen() {
    * to see, their route is there from the start.
    */
   const [routeOf, setRouteOf] = useState<string | null>(null);
+  // The person card sits just above the bottom controls, whatever their height is on this phone
+  // (it was a fixed 84 px, which put the card over the controls on an iPhone).
+  const [ctlHeight, setCtlHeight] = useState(0);
   const routeImei = routeOf ?? (devices.length === 1 ? devices[0].imei : null);
   const routePieces = useDayRoute(routeImei, routeImei ? locations.get(routeImei) : null);
 
@@ -273,7 +276,7 @@ export default function MapScreen() {
         const navLat = l?.latitude ?? d.lastLatitude;
         const navLng = l?.longitude ?? d.lastLongitude;
         return (
-          <View style={styles.card}>
+          <View style={[styles.card, ctlHeight > 0 && { bottom: ctlHeight + 8 }]}>
             <View style={styles.cardTop}>
               {photo ? <Image source={{ uri: photo }} style={[styles.avatar, { borderColor: motionColor(motion) }]} /> : null}
               <View style={{ flex: 1, minWidth: 0 }}>
@@ -334,7 +337,12 @@ export default function MapScreen() {
         );
       })()}
 
-      <SafeAreaView edges={["bottom"]} style={styles.controls} pointerEvents="box-none">
+      <SafeAreaView
+        edges={["bottom"]}
+        style={styles.controls}
+        pointerEvents="box-none"
+        onLayout={(e) => setCtlHeight(e.nativeEvent.layout.height)}
+      >
         <View style={styles.ctlGroup}>
           <CtlButton icon="refresh" label={t("map.refresh")} onPress={refresh} />
           <View style={styles.ctlDivider} />
