@@ -8,26 +8,26 @@
 
 /* Begin PBXBuildFile section */
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
+		1D8C6F8D54665853F6B0FC13 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9FD4ED19D816E2B9600C7DD9 /* PrivacyInfo.xcprivacy */; };
 		3E461D99554A48A4959DE609 /* SplashScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */; };
-		5609B8DCF7C60852431A6624 /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98513686128DD8522C5B0EFC /* ExpoModulesProvider.swift */; };
-		9670869EA77DE34CE8200423 /* libPods-EyeOn.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 0E58BC00A3E65D0FDFCCE6E4 /* libPods-EyeOn.a */; };
 		BB2F792D24A3F905000567C9 /* Expo.plist in Resources */ = {isa = PBXBuildFile; fileRef = BB2F792C24A3F905000567C9 /* Expo.plist */; };
-		C4F32B4D1CA57DFD0DAA09B9 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = E0A707BA844E2786D068172D /* PrivacyInfo.xcprivacy */; };
+		BEB8A91A575DB42BFA4D3B7F /* libPods-EyeOn.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 10654EB28696918C6063942B /* libPods-EyeOn.a */; };
+		E327D5E0657EED659BF03115 /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57BD5030812FAA2571BBD41F /* ExpoModulesProvider.swift */; };
 		F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748412D0307B40044C1D9 /* AppDelegate.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		0E58BC00A3E65D0FDFCCE6E4 /* libPods-EyeOn.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-EyeOn.a"; sourceTree = BUILT_PRODUCTS_DIR; };
+		10654EB28696918C6063942B /* libPods-EyeOn.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-EyeOn.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07F961A680F5B00A75B9A /* EyeOn.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EyeOn.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = EyeOn/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = EyeOn/Info.plist; sourceTree = "<group>"; };
-		98513686128DD8522C5B0EFC /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-EyeOn/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
+		57BD5030812FAA2571BBD41F /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-EyeOn/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
+		982503E118255E47D87C4417 /* Pods-EyeOn.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-EyeOn.release.xcconfig"; path = "Target Support Files/Pods-EyeOn/Pods-EyeOn.release.xcconfig"; sourceTree = "<group>"; };
+		9FD4ED19D816E2B9600C7DD9 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; name = PrivacyInfo.xcprivacy; path = EyeOn/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		A6080A2092E1FE84A86C3E62 /* Pods-EyeOn.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-EyeOn.debug.xcconfig"; path = "Target Support Files/Pods-EyeOn/Pods-EyeOn.debug.xcconfig"; sourceTree = "<group>"; };
 		AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = SplashScreen.storyboard; path = EyeOn/SplashScreen.storyboard; sourceTree = "<group>"; };
-		AA60B68B401CA483F2344FFF /* Pods-EyeOn.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-EyeOn.debug.xcconfig"; path = "Target Support Files/Pods-EyeOn/Pods-EyeOn.debug.xcconfig"; sourceTree = "<group>"; };
 		BB2F792C24A3F905000567C9 /* Expo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = Expo.plist; sourceTree = "<group>"; };
-		E0A707BA844E2786D068172D /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; name = PrivacyInfo.xcprivacy; path = EyeOn/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
-		EF039F3BA218893B05312C6C /* Pods-EyeOn.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-EyeOn.release.xcconfig"; path = "Target Support Files/Pods-EyeOn/Pods-EyeOn.release.xcconfig"; sourceTree = "<group>"; };
 		F11748412D0307B40044C1D9 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = EyeOn/AppDelegate.swift; sourceTree = "<group>"; };
 		F11748442D0722820044C1D9 /* EyeOn-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "EyeOn-Bridging-Header.h"; path = "EyeOn/EyeOn-Bridging-Header.h"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -37,13 +37,21 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				9670869EA77DE34CE8200423 /* libPods-EyeOn.a in Frameworks */,
+				BEB8A91A575DB42BFA4D3B7F /* libPods-EyeOn.a in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		03E2C5420FD349B9A51596E3 /* ExpoModulesProviders */ = {
+			isa = PBXGroup;
+			children = (
+				22710942A1D27A15464B84A2 /* EyeOn */,
+			);
+			name = ExpoModulesProviders;
+			sourceTree = "<group>";
+		};
 		13B07FAE1A68108700A75B9A /* EyeOn */ = {
 			isa = PBXGroup;
 			children = (
@@ -53,7 +61,15 @@
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */,
-				E0A707BA844E2786D068172D /* PrivacyInfo.xcprivacy */,
+				9FD4ED19D816E2B9600C7DD9 /* PrivacyInfo.xcprivacy */,
+			);
+			name = EyeOn;
+			sourceTree = "<group>";
+		};
+		22710942A1D27A15464B84A2 /* EyeOn */ = {
+			isa = PBXGroup;
+			children = (
+				57BD5030812FAA2571BBD41F /* ExpoModulesProvider.swift */,
 			);
 			name = EyeOn;
 			sourceTree = "<group>";
@@ -62,7 +78,7 @@
 			isa = PBXGroup;
 			children = (
 				ED297162215061F000B7C4FE /* JavaScriptCore.framework */,
-				0E58BC00A3E65D0FDFCCE6E4 /* libPods-EyeOn.a */,
+				10654EB28696918C6063942B /* libPods-EyeOn.a */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -81,8 +97,8 @@
 				832341AE1AAA6A7D00B99B32 /* Libraries */,
 				83CBBA001A601CBA00E9B192 /* Products */,
 				2D16E6871FA4F8E400B85C8A /* Frameworks */,
-				A53B7513E5F7D7F263424EE9 /* Pods */,
-				BE4C7D52C8EB415B78A3AA7B /* ExpoModulesProviders */,
+				8B622337A4D83E7F4CE6C044 /* Pods */,
+				03E2C5420FD349B9A51596E3 /* ExpoModulesProviders */,
 			);
 			indentWidth = 2;
 			sourceTree = "<group>";
@@ -97,11 +113,11 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		A53B7513E5F7D7F263424EE9 /* Pods */ = {
+		8B622337A4D83E7F4CE6C044 /* Pods */ = {
 			isa = PBXGroup;
 			children = (
-				AA60B68B401CA483F2344FFF /* Pods-EyeOn.debug.xcconfig */,
-				EF039F3BA218893B05312C6C /* Pods-EyeOn.release.xcconfig */,
+				A6080A2092E1FE84A86C3E62 /* Pods-EyeOn.debug.xcconfig */,
+				982503E118255E47D87C4417 /* Pods-EyeOn.release.xcconfig */,
 			);
 			name = Pods;
 			path = Pods;
@@ -116,22 +132,6 @@
 			path = EyeOn/Supporting;
 			sourceTree = "<group>";
 		};
-		BE4C7D52C8EB415B78A3AA7B /* ExpoModulesProviders */ = {
-			isa = PBXGroup;
-			children = (
-				CC6B386280748030BB26B635 /* EyeOn */,
-			);
-			name = ExpoModulesProviders;
-			sourceTree = "<group>";
-		};
-		CC6B386280748030BB26B635 /* EyeOn */ = {
-			isa = PBXGroup;
-			children = (
-				98513686128DD8522C5B0EFC /* ExpoModulesProvider.swift */,
-			);
-			name = EyeOn;
-			sourceTree = "<group>";
-		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -140,13 +140,13 @@
 			buildConfigurationList = 13B07F931A680F5B00A75B9A /* Build configuration list for PBXNativeTarget "EyeOn" */;
 			buildPhases = (
 				08A4A3CD28434E44B6B9DE2E /* [CP] Check Pods Manifest.lock */,
-				52745E870E28130DA040EEBE /* [Expo] Configure project */,
+				D455E6FF95742FF475D06A8B /* [Expo] Configure project */,
 				13B07F871A680F5B00A75B9A /* Sources */,
 				13B07F8C1A680F5B00A75B9A /* Frameworks */,
 				13B07F8E1A680F5B00A75B9A /* Resources */,
 				00DD1BFF1BD5951E006B06BC /* Bundle React Native code and images */,
 				800E24972A6A228C8D4807E9 /* [CP] Copy Pods Resources */,
-				95B84818BDCEB1EE67698FDF /* [CP] Embed Pods Frameworks */,
+				17A25F292FD19B1F57F31EA3 /* [CP] Embed Pods Frameworks */,
 			);
 			buildRules = (
 			);
@@ -196,7 +196,7 @@
 				BB2F792D24A3F905000567C9 /* Expo.plist in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				3E461D99554A48A4959DE609 /* SplashScreen.storyboard in Resources */,
-				C4F32B4D1CA57DFD0DAA09B9 /* PrivacyInfo.xcprivacy in Resources */,
+				1D8C6F8D54665853F6B0FC13 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -242,29 +242,23 @@
 			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
 			showEnvVarsInLog = 0;
 		};
-		52745E870E28130DA040EEBE /* [Expo] Configure project */ = {
+		17A25F292FD19B1F57F31EA3 /* [CP] Embed Pods Frameworks */ = {
 			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = (
 			);
-			inputFileListPaths = (
-			);
 			inputPaths = (
-				"$(SRCROOT)/.xcode.env",
-				"$(SRCROOT)/.xcode.env.local",
-				"$(SRCROOT)/EyeOn/EyeOn.entitlements",
-				"$(SRCROOT)/Pods/Target Support Files/Pods-EyeOn/expo-configure-project.sh",
+				"${PODS_ROOT}/Target Support Files/Pods-EyeOn/Pods-EyeOn-frameworks.sh",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/hermes-engine/Pre-built/hermes.framework/hermes",
 			);
-			name = "[Expo] Configure project";
-			outputFileListPaths = (
-			);
+			name = "[CP] Embed Pods Frameworks";
 			outputPaths = (
-				"$(SRCROOT)/Pods/Target Support Files/Pods-EyeOn/ExpoModulesProvider.swift",
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/hermes.framework",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# This script configures Expo modules and generates the modules provider file.\nbash -l -c \"./Pods/Target\\ Support\\ Files/Pods-EyeOn/expo-configure-project.sh\"\n";
+			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-EyeOn/Pods-EyeOn-frameworks.sh\"\n";
+			showEnvVarsInLog = 0;
 		};
 		800E24972A6A228C8D4807E9 /* [CP] Copy Pods Resources */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -304,23 +298,29 @@
 			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-EyeOn/Pods-EyeOn-resources.sh\"\n";
 			showEnvVarsInLog = 0;
 		};
-		95B84818BDCEB1EE67698FDF /* [CP] Embed Pods Frameworks */ = {
+		D455E6FF95742FF475D06A8B /* [Expo] Configure project */ = {
 			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = (
 			);
-			inputPaths = (
-				"${PODS_ROOT}/Target Support Files/Pods-EyeOn/Pods-EyeOn-frameworks.sh",
-				"${PODS_XCFRAMEWORKS_BUILD_DIR}/hermes-engine/Pre-built/hermes.framework/hermes",
+			inputFileListPaths = (
 			);
-			name = "[CP] Embed Pods Frameworks";
+			inputPaths = (
+				"$(SRCROOT)/.xcode.env",
+				"$(SRCROOT)/.xcode.env.local",
+				"$(SRCROOT)/EyeOn/EyeOn.entitlements",
+				"$(SRCROOT)/Pods/Target Support Files/Pods-EyeOn/expo-configure-project.sh",
+			);
+			name = "[Expo] Configure project";
+			outputFileListPaths = (
+			);
 			outputPaths = (
-				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/hermes.framework",
+				"$(SRCROOT)/Pods/Target Support Files/Pods-EyeOn/ExpoModulesProvider.swift",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-EyeOn/Pods-EyeOn-frameworks.sh\"\n";
-			showEnvVarsInLog = 0;
+			shellScript = "# This script configures Expo modules and generates the modules provider file.\nbash -l -c \"./Pods/Target\\ Support\\ Files/Pods-EyeOn/expo-configure-project.sh\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -330,7 +330,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */,
-				5609B8DCF7C60852431A6624 /* ExpoModulesProvider.swift in Sources */,
+				E327D5E0657EED659BF03115 /* ExpoModulesProvider.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -339,7 +339,7 @@
 /* Begin XCBuildConfiguration section */
 		13B07F941A680F5B00A75B9A /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = AA60B68B401CA483F2344FFF /* Pods-EyeOn.debug.xcconfig */;
+			baseConfigurationReference = A6080A2092E1FE84A86C3E62 /* Pods-EyeOn.debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
@@ -363,7 +363,7 @@
 					"-lc++",
 				);
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_DEBUG";
-				PRODUCT_BUNDLE_IDENTIFIER = com.webinnovation.eyeon;
+				PRODUCT_BUNDLE_IDENTIFIER = com.eyeoniot.app;
 				PRODUCT_NAME = EyeOn;
 				SWIFT_OBJC_BRIDGING_HEADER = "EyeOn/EyeOn-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -375,7 +375,7 @@
 		};
 		13B07F951A680F5B00A75B9A /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = EF039F3BA218893B05312C6C /* Pods-EyeOn.release.xcconfig */;
+			baseConfigurationReference = 982503E118255E47D87C4417 /* Pods-EyeOn.release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
@@ -394,7 +394,7 @@
 					"-lc++",
 				);
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_RELEASE";
-				PRODUCT_BUNDLE_IDENTIFIER = com.webinnovation.eyeon;
+				PRODUCT_BUNDLE_IDENTIFIER = com.eyeoniot.app;
 				PRODUCT_NAME = EyeOn;
 				SWIFT_OBJC_BRIDGING_HEADER = "EyeOn/EyeOn-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
