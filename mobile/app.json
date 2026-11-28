@@ -16,7 +16,7 @@
     ],
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.webinnovation.eyeon",
+      "bundleIdentifier": "com.eyeoniot.app",
       "buildNumber": "3",
       "config": {
         "usesNonExemptEncryption": false

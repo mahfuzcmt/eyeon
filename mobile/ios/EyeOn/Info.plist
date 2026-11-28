@@ -30,7 +30,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>eyeon</string>
-				<string>com.webinnovation.eyeon</string>
+				<string>com.eyeoniot.app</string>
 			</array>
 		</dict>
 	</array>
