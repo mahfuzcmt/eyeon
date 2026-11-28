@@ -409,6 +409,8 @@ export interface PlaceRouteSave {
   timeFrom: string;
   timeTo: string;
   severity: RouteLevel;
+  stopMinutes: number | null;
+  alternatives: { waypoints: LatLng[]; path: LatLng[] }[];
 }
 
 /** Creates the route, or replaces the one with this id. */

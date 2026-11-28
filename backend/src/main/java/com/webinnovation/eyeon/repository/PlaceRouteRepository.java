@@ -27,6 +27,10 @@ import java.util.UUID;
 public class PlaceRouteRepository {
 
     private static final TypeReference<List<Pt>> PTS = new TypeReference<>() {};
+    private static final TypeReference<List<Line>> LINES = new TypeReference<>() {};
+
+    /** Another road that is as good as the main one for the same trip. */
+    public record Line(List<Pt> waypoints, List<Pt> path) {}
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
@@ -34,12 +38,13 @@ public class PlaceRouteRepository {
     /** {@code weekdays}, {@code timeFrom}, {@code timeTo} are all null for a route from before V38. */
     public record Route(UUID id, UUID geofenceId, String direction, String mode, List<Pt> waypoints, List<Pt> path,
                         int widthM, boolean active, Instant updatedAt, String name, UUID otherGeofenceId,
-                        List<Integer> weekdays, LocalTime timeFrom, LocalTime timeTo, String severity) {}
+                        List<Integer> weekdays, LocalTime timeFrom, LocalTime timeTo, String severity,
+                        Integer stopMinutes, List<Line> alternatives) {}
 
     /** What is stored for a route besides its place. */
     public record Fields(String direction, String mode, List<Pt> waypoints, List<Pt> path, int widthM, String name,
                          UUID otherGeofenceId, List<Integer> weekdays, LocalTime timeFrom, LocalTime timeTo,
-                         String severity) {}
+                         String severity, Integer stopMinutes, List<Line> alternatives) {}
 
     /**
      * One route x one person assigned to its place, with what the watch needs to decide.
@@ -56,7 +61,34 @@ public class PlaceRouteRepository {
                             String timezone, String imei, List<Integer> weekdays,
                             LocalTime localTime, int graceMinutes, LocalTime timeFrom, LocalTime timeTo,
                             Boolean inside, Instant changedAt,
-                            String otherName, Boolean otherInside, Instant otherChangedAt) {}
+                            String otherName, Boolean otherInside, Instant otherChangedAt,
+                            Integer stopMinutes, List<List<Pt>> altPaths) {
+
+        /** The main line and every alternative: being on any of them is being on the route. */
+        public List<List<Pt>> lines() {
+            if (altPaths == null || altPaths.isEmpty()) return List.of(path);
+            List<List<Pt>> all = new ArrayList<>();
+            all.add(path);
+            all.addAll(altPaths);
+            return all;
+        }
+    }
+
+    private List<Line> lines(String json) {
+        try {
+            return json == null ? List.of() : objectMapper.readValue(json, LINES);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Bad route JSON", e);
+        }
+    }
+
+    private String linesJson(List<Line> lines) {
+        try {
+            return objectMapper.writeValueAsString(lines == null ? List.of() : lines);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     private List<Pt> pts(String json) {
         try {
@@ -88,7 +120,8 @@ public class PlaceRouteRepository {
 
     private static final String COLUMNS = """
             id, geofence_id, direction, mode, waypoints::text AS waypoints, path::text AS path, width_m, is_active,
-            updated_at, name, other_geofence_id, weekdays, time_from, time_to, severity
+            updated_at, name, other_geofence_id, weekdays, time_from, time_to, severity, stop_minutes,
+            alt_paths::text AS alt_paths
             """;
 
     private RowMapper<Route> routeMapper() {
@@ -97,7 +130,8 @@ public class PlaceRouteRepository {
                 pts(rs.getString("path")), rs.getInt("width_m"), rs.getBoolean("is_active"),
                 instant(rs, "updated_at"), rs.getString("name"), rs.getObject("other_geofence_id", UUID.class),
                 ints(rs.getArray("weekdays")), rs.getObject("time_from", LocalTime.class),
-                rs.getObject("time_to", LocalTime.class), rs.getString("severity"));
+                rs.getObject("time_to", LocalTime.class), rs.getString("severity"),
+                (Integer) rs.getObject("stop_minutes", Integer.class), lines(rs.getString("alt_paths")));
     }
 
     /** Routes to the place first, then the ones back, oldest first within each. */
@@ -117,15 +151,18 @@ public class PlaceRouteRepository {
                 .addValue("name", f.name()).addValue("other", f.otherGeofenceId())
                 .addValue("days", f.weekdays() == null ? null
                         : "{" + String.join(",", f.weekdays().stream().map(String::valueOf).toList()) + "}")
-                .addValue("timeFrom", f.timeFrom()).addValue("timeTo", f.timeTo()).addValue("severity", f.severity());
+                .addValue("timeFrom", f.timeFrom()).addValue("timeTo", f.timeTo()).addValue("severity", f.severity())
+                .addValue("stop", f.stopMinutes(), java.sql.Types.SMALLINT).addValue("alts", linesJson(f.alternatives()));
     }
 
     public UUID insert(UUID orgId, UUID geofenceId, Fields f) {
         return jdbc.queryForObject("""
                 INSERT INTO place_routes (org_id, geofence_id, direction, mode, waypoints, path, width_m, name,
-                                          other_geofence_id, weekdays, time_from, time_to, severity)
+                                          other_geofence_id, weekdays, time_from, time_to, severity,
+                                          stop_minutes, alt_paths)
                 VALUES (:orgId, :gid, :dir, :mode, CAST(:wp AS jsonb), CAST(:path AS jsonb), :width, :name,
-                        :other, CAST(:days AS smallint[]), :timeFrom, :timeTo, :severity)
+                        :other, CAST(:days AS smallint[]), :timeFrom, :timeTo, :severity,
+                        :stop, CAST(:alts AS jsonb))
                 RETURNING id
                 """, params(f).addValue("orgId", orgId).addValue("gid", geofenceId), UUID.class);
     }
@@ -135,7 +172,8 @@ public class PlaceRouteRepository {
                 UPDATE place_routes SET direction = :dir, mode = :mode, waypoints = CAST(:wp AS jsonb),
                        path = CAST(:path AS jsonb), width_m = :width, name = :name, other_geofence_id = :other,
                        weekdays = CAST(:days AS smallint[]), time_from = :timeFrom, time_to = :timeTo,
-                       severity = :severity, is_active = true, updated_at = now()
+                       severity = :severity, stop_minutes = :stop, alt_paths = CAST(:alts AS jsonb),
+                       is_active = true, updated_at = now()
                  WHERE geofence_id = :gid AND id = :id
                 """, params(f).addValue("gid", geofenceId).addValue("id", routeId));
     }
@@ -160,7 +198,8 @@ public class PlaceRouteRepository {
                        COALESCE(r.weekdays, s.weekdays) AS weekdays, s.local_time, s.grace_minutes,
                        r.time_from, r.time_to,
                        st.is_inside, st.last_change_at,
-                       og.name AS other_name, ost.is_inside AS other_inside, ost.last_change_at AS other_change_at
+                       og.name AS other_name, ost.is_inside AS other_inside, ost.last_change_at AS other_change_at,
+                       r.stop_minutes, r.alt_paths::text AS alt_paths
                 FROM place_routes r
                 JOIN geofences g ON g.id = r.geofence_id AND g.is_active
                 JOIN organizations o ON o.id = g.org_id
@@ -181,6 +220,8 @@ public class PlaceRouteRepository {
                         rs.getInt("grace_minutes"), rs.getObject("time_from", LocalTime.class),
                         rs.getObject("time_to", LocalTime.class), (Boolean) rs.getObject("is_inside"),
                         instant(rs, "last_change_at"), rs.getString("other_name"),
-                        (Boolean) rs.getObject("other_inside"), instant(rs, "other_change_at")));
+                        (Boolean) rs.getObject("other_inside"), instant(rs, "other_change_at"),
+                        (Integer) rs.getObject("stop_minutes", Integer.class),
+                        lines(rs.getString("alt_paths")).stream().map(Line::path).toList()));
     }
 }

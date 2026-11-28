@@ -255,7 +255,12 @@ public class GeofenceController {
         return new com.webinnovation.eyeon.service.PlaceRouteService.Input(direction, req.name(), req.mode(),
                 com.webinnovation.eyeon.dto.GeofenceDtos.pts(req.waypoints()),
                 com.webinnovation.eyeon.dto.GeofenceDtos.pts(req.path()), req.widthM(), req.otherGeofenceId(),
-                req.weekdays(), req.timeFrom(), req.timeTo(), req.severity());
+                req.weekdays(), req.timeFrom(), req.timeTo(), req.severity(), req.stopMinutes(),
+                req.alternatives() == null ? null : req.alternatives().stream()
+                        .map(l -> l == null ? null : new com.webinnovation.eyeon.repository.PlaceRouteRepository.Line(
+                                com.webinnovation.eyeon.dto.GeofenceDtos.pts(l.waypoints()),
+                                com.webinnovation.eyeon.dto.GeofenceDtos.pts(l.path())))
+                        .toList());
     }
 
     private void auditRoute(String action, UUID geofenceId, com.webinnovation.eyeon.repository.PlaceRouteRepository.Route r) {

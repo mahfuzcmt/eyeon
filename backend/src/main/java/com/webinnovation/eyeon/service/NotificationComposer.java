@@ -132,6 +132,16 @@ public class NotificationComposer {
                        : "🧭 " + personName + " did not take the usual route",
                     joinDot(routeName(alarm, place, bn), time, bn ? "কোথায় আছে দেখতে ট্যাপ করুন" : "Tap to see where they are"),
                     routeChannel(alarm));
+            case "ROUTE_STOPPED" -> {
+                String min = metaString(alarm.metadata(), "stopMinutes");
+                String still = min == null ? null
+                        : bn ? toBengaliDigits(min) + " মিনিট ধরে একই জায়গায়" : "At one spot for " + min + " minutes";
+                yield new Message(
+                        bn ? "⏸️ " + personName + " পথে থেমে আছে"
+                           : "⏸️ " + personName + " has stopped on the way",
+                        joinDot(routeName(alarm, place, bn), still, bn ? "কোথায় আছে দেখতে ট্যাপ করুন" : "Tap to see where they are"),
+                        routeChannel(alarm));
+            }
             case "BACK_ON_ROUTE" -> new Message(
                     bn ? "✅ " + personName + " আবার চেনা পথে"
                        : "✅ " + personName + " is back on the usual route",

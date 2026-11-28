@@ -327,8 +327,12 @@ export interface PlaceRoute {
   weekdays: number[] | null;
   timeFrom: string | null;
   timeTo: string | null;
-  /** Level of this route's "off the route" and "did not take the route" alerts. */
+  /** Level of this route's alerts (off the route, did not take it, stopped on the way). */
   severity: "INFO" | "WARNING" | "CRITICAL";
+  /** "Stopped on the way" after this many minutes at one spot; null = not watched. */
+  stopMinutes: number | null;
+  /** Other roads that are as good for the same trip (at most 3). */
+  alternatives: { waypoints: LatLng[]; path: LatLng[] }[];
 }
 
 /** A trip the person made on a past day, offered as a route. */
@@ -491,6 +495,7 @@ export type AlarmType =
   | "ROUTE_DEVIATION"
   | "BACK_ON_ROUTE"
   | "ROUTE_NOT_TAKEN"
+  | "ROUTE_STOPPED"
   | "CHARGE_REMINDER"
   | "COLLISION"
   | "ACC_ON"

@@ -43,6 +43,19 @@ class NotificationComposerTest {
     }
 
     @Test
+    void a_stop_on_the_way_says_for_how_long() {
+        Message en = composer.compose(alarm("ROUTE_STOPPED", "WARNING", MORNING,
+                Map.of("geofenceName", "School", "direction", "TO", "routeName", "Home to School", "stopMinutes", 10)),
+                "Rafi", Lang.EN);
+        assertEquals("⏸️ Rafi has stopped on the way", en.title());
+        assertEquals("Home to School · At one spot for 10 minutes · Tap to see where they are", en.body());
+        Message bn = composer.compose(alarm("ROUTE_STOPPED", "WARNING", MORNING,
+                Map.of("geofenceName", "স্কুল", "direction", "TO", "stopMinutes", 10)), "রাফি", Lang.BN);
+        assertEquals("⏸️ রাফি পথে থেমে আছে", bn.title());
+        assertEquals("স্কুল-এ যাওয়ার পথ · ১০ মিনিট ধরে একই জায়গায় · কোথায় আছে দেখতে ট্যাপ করুন", bn.body());
+    }
+
+    @Test
     void off_route_names_the_way_and_uses_the_alarm_channel() {
         Message bn = composer.compose(alarm("ROUTE_DEVIATION", "WARNING", MORNING,
                 Map.of("geofenceName", "স্কুল", "direction", "TO")), "রাফি", Lang.BN);

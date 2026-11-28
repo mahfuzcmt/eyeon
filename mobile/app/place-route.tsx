@@ -15,7 +15,7 @@ import {
   snapRoute,
 } from "@/api/endpoints";
 import { extractError } from "@/api/client";
-import WebMap from "@/components/WebMap";
+import WebMap, { type MapRoutePiece } from "@/components/WebMap";
 import { ClockTimePicker } from "@/components/ClockTimePicker";
 import { Chip, EmptyState, Field, PrimaryButton } from "@/ui";
 import { clockText, fmtTime } from "@/format";
@@ -45,6 +45,15 @@ const DIRECTIONS: RouteDirection[] = ["TO", "FROM"];
 const WIDTHS = [50, 100, 150, 200, 300];
 const MAX_TAPS = 23;
 const MAX_ROUTES = 10;
+/** Roads of one route: the main one and up to three that are as good. */
+const MAX_LINES = 4;
+/** "Stopped on the way" after this many minutes at one spot; 0 = not watched. */
+const STOPS = [0, 5, 10, 15, 20, 30];
+/** One road of a route while it is being edited. */
+interface Draft {
+  taps: LatLng[];
+  snap: RouteSnap | null;
+}
 /** Shown Sunday first: the school week in Bangladesh runs Sunday to Thursday. ISO numbers, 7 = Sunday. */
 const WEEK = [7, 1, 2, 3, 4, 5, 6];
 const SCHOOL_DAYS = [7, 1, 2, 3, 4];
@@ -86,6 +95,10 @@ export default function PlaceRouteScreen() {
   const [timeFrom, setTimeFrom] = useState("07:00");
   const [timeTo, setTimeTo] = useState("09:00");
   const [level, setLevel] = useState<RouteLevel>("WARNING");
+  const [stopMin, setStopMin] = useState(10);
+  /** The roads that are not being edited right now, by position; the one at `lineIdx` lives in taps / snap. */
+  const [drafts, setDrafts] = useState<Draft[]>([{ taps: [], snap: null }]);
+  const [lineIdx, setLineIdx] = useState(0);
   const [taps, setTaps] = useState<LatLng[]>([]);
   const [mode, setMode] = useState<RouteMode>("VEHICLE");
   const [width, setWidth] = useState(100);
@@ -184,6 +197,12 @@ export default function PlaceRouteScreen() {
       setRouteName(r.name ?? "");
       setOtherId(r.otherGeofenceId ?? "");
       setLevel(r.severity ?? "WARNING");
+      setStopMin(r.stopMinutes ?? 0);
+      const strip = (w: LatLng[]) => (r.direction === "TO" ? w.slice(0, -1) : w.slice(1));
+      setDrafts([
+        { taps: strip(r.waypoints), snap: { path: r.path, lengthM: r.lengthM, roads: true } },
+        ...(r.alternatives ?? []).map((a) => ({ taps: strip(a.waypoints), snap: { path: a.path, lengthM: 0, roads: true } })),
+      ]);
       setDays(r.weekdays ?? hours.days);
       setTimeFrom(r.timeFrom ?? hours.from);
       setTimeTo(r.timeTo ?? hours.to);
@@ -193,10 +212,13 @@ export default function PlaceRouteScreen() {
       setRouteName("");
       setOtherId("");
       setLevel("WARNING");
+      setStopMin(10);
+      setDrafts([{ taps: [], snap: null }]);
       setDays(hours.days);
       setTimeFrom(hours.from);
       setTimeTo(hours.to);
     }
+    setLineIdx(0);
     setTrips(null);
     setDirty(false);
   }, [saved, selectedId, defaultHours]);
@@ -235,6 +257,14 @@ export default function PlaceRouteScreen() {
     [snap, waypoints],
   );
   const ghost = useMemo<[number, number][]>(() => (other ? toLngLat(other.path) : []), [other]);
+  /** The other roads of this route, dashed. */
+  const otherRoads = useMemo<MapRoutePiece[]>(
+    () =>
+      drafts
+        .filter((d, i) => i !== lineIdx && d.snap && d.snap.path.length >= 2)
+        .map((d) => ({ coords: toLngLat(d.snap!.path), dashed: true })),
+    [drafts, lineIdx],
+  );
   const circle = useMemo(
     () => (anchor && place?.radiusM ? { lat: anchor.lat, lng: anchor.lng, radiusM: place.radiusM } : null),
     [anchor, place?.radiusM],
@@ -259,6 +289,31 @@ export default function PlaceRouteScreen() {
     setWidth(other.widthM);
     setSnap({ path: [...other.path].reverse(), lengthM: other.lengthM, roads: true });
     setDirty(true);
+  };
+
+  /** The roads with the one being edited put back in its place. */
+  const allDrafts = (): Draft[] => drafts.map((d, i) => (i === lineIdx ? { taps, snap } : d));
+
+  const show = (all: Draft[], next: number) => {
+    snapSeq.current++;
+    skipSnap.current = true;
+    setSnapping(false);
+    setDrafts(all);
+    setLineIdx(next);
+    setTaps(all[next].taps);
+    setSnap(all[next].snap);
+    setDirty(true);
+  };
+
+  /** Edit another road of this route (or start a new one at the end). */
+  const showLine = (next: number) => {
+    const all = allDrafts();
+    if (next >= all.length) all.push({ taps: [], snap: null });
+    show(all, next);
+  };
+
+  const removeLine = () => {
+    if (lineIdx > 0) show(allDrafts().filter((_, i) => i !== lineIdx), 0);
   };
 
   /** A trip the person really made, as the line. */
@@ -297,10 +352,13 @@ export default function PlaceRouteScreen() {
     : title(direction);
 
   const save = async () => {
-    if (!snap || taps.length === 0) {
-      setError(t("route.tapMore"));
+    const all = allDrafts();
+    const main = all[0];
+    if (!main.snap || main.taps.length === 0) {
+      setError(t(lineIdx === 0 ? "route.tapMore" : "route.mainFirst"));
       return;
     }
+    const withAnchor = (pts: LatLng[]) => (anchor ? (direction === "TO" ? [...pts, anchor] : [anchor, ...pts]) : pts);
     if (days.length === 0) {
       setError(t("route.needDays"));
       return;
@@ -316,9 +374,14 @@ export default function PlaceRouteScreen() {
         direction,
         name: routeName.trim() || autoName,
         mode,
-        waypoints,
-        path: snap.path,
+        waypoints: withAnchor(main.taps),
+        path: main.snap.path,
         widthM: width,
+        stopMinutes: stopMin || null,
+        alternatives: all
+          .slice(1)
+          .filter((d) => d.snap && d.taps.length > 0)
+          .map((d) => ({ waypoints: withAnchor(d.taps), path: d.snap!.path })),
         otherGeofenceId: otherId || null,
         weekdays: days,
         timeFrom,
@@ -361,7 +424,9 @@ export default function PlaceRouteScreen() {
   };
 
   const km = snap ? digits(Math.round(snap.lengthM / 100) / 10, bn) : "0";
-  const canSave = !busy && !snapping && !!snap && taps.length > 0;
+  // The main road must be drawn; an extra road left empty is simply not saved.
+  const mainDrawn = lineIdx === 0 ? !!snap && taps.length > 0 : !!drafts[0]?.snap && drafts[0].taps.length > 0;
+  const canSave = !busy && !snapping && mainDrawn;
   const dayNames = (list: number[]) => WEEK.filter((d) => list.includes(d)).map((d) => t(`day.${d}` as StringKey)).join(" ");
   const toggleDay = (d: number) => setDays((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
   const dayLabel = (back: number) =>
@@ -433,6 +498,7 @@ export default function PlaceRouteScreen() {
           circle={circle}
           route={line}
           ghostRoute={ghost}
+          routePieces={otherRoads}
           pins={taps}
           onMapPress={(p) => {
             if (taps.length < MAX_TAPS) edit([...taps, p]);
@@ -496,6 +562,41 @@ export default function PlaceRouteScreen() {
           })}
         </View>
         <Text style={styles.hint}>{t(`route.level.${level}` as StringKey)}</Text>
+
+        <Text style={styles.label}>{t("route.stop")}</Text>
+        <View style={styles.chips}>
+          {STOPS.map((m) => (
+            <Chip
+              key={m}
+              label={m === 0 ? t("route.stopOff") : t("route.stopMin").replace("{n}", digits(m, bn))}
+              active={stopMin === m}
+              onPress={() => setStopMin(m)}
+            />
+          ))}
+        </View>
+        <Text style={styles.hint}>{t("route.stopHint")}</Text>
+
+        <Text style={styles.label}>{t("route.roads")}</Text>
+        <View style={styles.chips}>
+          {drafts.map((_, i) => (
+            <Chip
+              key={i}
+              label={i === 0 ? t("route.roadMain") : t("route.roadOther").replace("{n}", digits(i, bn))}
+              active={lineIdx === i}
+              onPress={() => showLine(i)}
+            />
+          ))}
+          {drafts.length < MAX_LINES ? (
+            <Chip label={`+ ${t("route.roadAdd")}`} active={false} onPress={() => showLine(drafts.length)} />
+          ) : null}
+        </View>
+        {lineIdx > 0 ? (
+          <Pressable onPress={removeLine} style={styles.action} accessibilityRole="button">
+            <Ionicons name="trash-outline" size={20} color={colors.danger} />
+            <Text style={[styles.actionText, { color: colors.danger }]}>{t("route.roadRemove")}</Text>
+          </Pressable>
+        ) : null}
+        <Text style={styles.hint}>{t("route.roadsHint")}</Text>
 
         <View style={styles.history}>
           <Text style={styles.historyTitle}>{t("route.history")}</Text>

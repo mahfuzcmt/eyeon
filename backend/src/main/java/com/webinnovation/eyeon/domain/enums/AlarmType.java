@@ -29,6 +29,8 @@ public enum AlarmType {
     BACK_ON_ROUTE,
     /** Set off and never got onto the drawn route. Severity as chosen for the route. See RouteWatch. */
     ROUTE_NOT_TAKEN,
+    /** Set off on a drawn route and then stayed at one spot for the route's stop minutes (V39). */
+    ROUTE_STOPPED,
     /** Battery assurance: charge tonight (INFO) / may not last the day (WARNING). See BatteryReminderService. */
     CHARGE_REMINDER,
     COLLISION,

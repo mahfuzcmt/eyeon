@@ -23,6 +23,9 @@ import java.util.List;
  *
  * <p>A route with its own days and hours (V38) is watched inside that window, see
  * {@link #watchWindow}; an older one around its place's expected time, see {@link #watchUntil}.
+ *
+ * <p><b>Stopped on the way</b> ({@link #stopped}) and <b>alternative roads</b>
+ * ({@link #distanceToLines}: on any of a route's lines is on the route) came with V39.
  */
 public final class RouteWatch {
 
@@ -31,6 +34,11 @@ public final class RouteWatch {
     public enum Direction { TO, FROM }
 
     public enum Event { NONE, OFF_ROUTE, BACK_ON_ROUTE, NOT_TAKEN }
+
+    /** Within this of one spot is "has not moved" (a still tracker's fixes scatter 10-40 m). */
+    static final double STILL_RADIUS_M = 80;
+    /** A stop is only believed once a second position, at least this long after the first, shows the same spot. */
+    static final Duration STILL_CONFIRM = Duration.ofMinutes(3);
 
     /** Off the line this long before an alert: a short detour or a GPS jump is not a different route. */
     static final Duration OFF_FOR = Duration.ofMinutes(2);
@@ -110,6 +118,20 @@ public final class RouteWatch {
         boolean done;
         int alerts;
         Instant outsideSince;
+        /** Has been away from where the line starts: the trip is under way. */
+        boolean leftStart;
+        /** Where the person has been since {@link #stillSince}, and the last time a position showed them there. */
+        double stillLat, stillLng;
+        Instant stillSince, stillSeen;
+        boolean stopTold;
+
+        public double stillLat() {
+            return stillLat;
+        }
+
+        public double stillLng() {
+            return stillLng;
+        }
 
         public boolean done() {
             return done;
@@ -167,6 +189,54 @@ public final class RouteWatch {
             return Event.OFF_ROUTE;
         }
         return Event.NONE;
+    }
+
+    /**
+     * Remembers where the person is for the "stopped on the way" rule. Call for every position the
+     * route rule accepted, after {@link #onFix}.
+     *
+     * @param toStartM distance to where the line starts
+     */
+    public static void notePosition(Trip t, double lat, double lng, double toStartM, int widthM, Instant ts) {
+        if (toStartM > Math.max(START_RADIUS_M, widthM)) t.leftStart = true;
+        if (t.stillSince == null || StayDetector.meters(lat, lng, t.stillLat, t.stillLng) > STILL_RADIUS_M) {
+            t.stillLat = lat;
+            t.stillLng = lng;
+            t.stillSince = ts;
+            t.stillSeen = null;
+            t.stopTold = false;   // moved on: a later stop is a new one
+        } else {
+            t.stillSeen = ts;
+        }
+    }
+
+    /**
+     * "Stopped on the way": true once per stop, when the person set off (away from the start, and
+     * on the line or known to have left the start place), has not reached the end, and has been at
+     * one spot for {@code stopMinutes}. Silence alone is not a stop - a tracker in a tunnel says
+     * nothing either - so a later position at the same spot must have confirmed it. Checked on
+     * every position and by the minute sweep, because a still tracker reports rarely.
+     *
+     * @param startedAt when the person set off, null when that is not known
+     */
+    public static boolean stopped(Trip t, int stopMinutes, Instant startedAt, Instant now) {
+        if (t.done || t.stopTold || t.alerts >= MAX_ALERTS || !t.leftStart) return false;
+        if (!t.joined && startedAt == null) return false;
+        if (t.stillSince == null || t.stillSeen == null) return false;
+        Duration need = Duration.ofMinutes(stopMinutes);
+        Duration confirm = need.compareTo(STILL_CONFIRM.multipliedBy(2)) < 0 ? need.dividedBy(2) : STILL_CONFIRM;
+        if (Duration.between(t.stillSince, t.stillSeen).compareTo(confirm) < 0) return false;
+        if (Duration.between(t.stillSince, now).compareTo(need) < 0) return false;
+        t.stopTold = true;
+        t.alerts++;
+        return true;
+    }
+
+    /** Shortest distance in metres from a point to the nearest of several lines. */
+    public static double distanceToLines(double lat, double lng, List<List<Pt>> lines) {
+        double best = Double.MAX_VALUE;
+        for (List<Pt> line : lines) best = Math.min(best, distanceToPath(lat, lng, line));
+        return best;
     }
 
     /** Shortest distance in metres from a point to a polyline (flat-earth per segment; fine at city scale). */

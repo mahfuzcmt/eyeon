@@ -96,11 +96,14 @@ public final class GeofenceDtos {
     public record RouteView(java.util.UUID id, String direction, String mode, java.util.List<LatLng> waypoints,
                             java.util.List<LatLng> path, int widthM, double lengthM, boolean active,
                             String name, java.util.UUID otherGeofenceId, java.util.List<Integer> weekdays,
-                            String timeFrom, String timeTo, String severity) {
+                            String timeFrom, String timeTo, String severity,
+                            Integer stopMinutes, java.util.List<RouteLine> alternatives) {
         public static RouteView of(com.webinnovation.eyeon.repository.PlaceRouteRepository.Route r) {
             return new RouteView(r.id(), r.direction(), r.mode(), latLngs(r.waypoints()), latLngs(r.path()), r.widthM(),
                     Math.round(com.webinnovation.eyeon.service.RouteWatch.length(r.path())), r.active(),
-                    r.name(), r.otherGeofenceId(), r.weekdays(), hhmm(r.timeFrom()), hhmm(r.timeTo()), r.severity());
+                    r.name(), r.otherGeofenceId(), r.weekdays(), hhmm(r.timeFrom()), hhmm(r.timeTo()), r.severity(),
+                    r.stopMinutes(), r.alternatives().stream()
+                            .map(l -> new RouteLine(latLngs(l.waypoints()), latLngs(l.path()))).toList());
         }
     }
 
@@ -111,7 +114,11 @@ public final class GeofenceDtos {
     /** {@code direction} is only read when a route is created or updated by id; the old call has it in the path. */
     public record RouteSave(String mode, java.util.List<LatLng> waypoints, java.util.List<LatLng> path, Integer widthM,
                             String direction, String name, java.util.UUID otherGeofenceId,
-                            java.util.List<Integer> weekdays, String timeFrom, String timeTo, String severity) {}
+                            java.util.List<Integer> weekdays, String timeFrom, String timeTo, String severity,
+                            Integer stopMinutes, java.util.List<RouteLine> alternatives) {}
+
+    /** Another road that is as good as the main one for the same trip (at most 3 per route). */
+    public record RouteLine(java.util.List<LatLng> waypoints, java.util.List<LatLng> path) {}
 
     /** {@code date} "YYYY-MM-DD" in the organization's timezone. */
     public record RouteFromHistoryRequest(String imei, String date, String direction) {}

@@ -8,6 +8,7 @@ import com.webinnovation.eyeon.exception.NotFoundException;
 import com.webinnovation.eyeon.repository.AlarmRepository;
 import com.webinnovation.eyeon.repository.PlaceRouteRepository;
 import com.webinnovation.eyeon.repository.PlaceRouteRepository.Fields;
+import com.webinnovation.eyeon.repository.PlaceRouteRepository.Line;
 import com.webinnovation.eyeon.repository.PlaceRouteRepository.Route;
 import com.webinnovation.eyeon.repository.StayRepository;
 import com.webinnovation.eyeon.repository.PlaceRouteRepository.Watchable;
@@ -59,12 +60,18 @@ public class PlaceRouteService {
     static final int MAX_NETWORK_ACCURACY_M = 50;
     static final int MAX_ROUTES_PER_PLACE = 10;
     static final int MAX_NAME = 80;
+    static final int MIN_STOP_MINUTES = 5;
+    static final int MAX_STOP_MINUTES = 60;
+    static final int MAX_ALTERNATIVES = 3;
+    /** After a route alert a connected tracker is asked for fast positions for this long. */
+    static final int LIVE_SECONDS = 600;
 
     private final PlaceRouteRepository repo;
     private final GeofenceService geofences;
     private final RoadMatcher roads;
     private final AlarmService alarmService;
     private final StayRepository stays;
+    private final DeviceCommandService commands;
 
     /** imei -> routeId -> the trip being watched. */
     private final Map<String, Map<UUID, Watch>> watches = new ConcurrentHashMap<>();
@@ -78,7 +85,8 @@ public class PlaceRouteService {
 
     /** What a client sends for a route. {@code weekdays}, {@code timeFrom}, {@code timeTo}: all or none. */
     public record Input(String direction, String name, String mode, List<Pt> waypoints, List<Pt> path, Integer widthM,
-                        UUID otherGeofenceId, List<Integer> weekdays, String timeFrom, String timeTo, String severity) {}
+                        UUID otherGeofenceId, List<Integer> weekdays, String timeFrom, String timeTo, String severity,
+                        Integer stopMinutes, List<Line> alternatives) {}
 
     public List<Route> list(UUID orgId, UUID ownerUserId, UUID geofenceId) {
         geofences.getOrThrow(orgId, ownerUserId, geofenceId);
@@ -110,10 +118,11 @@ public class PlaceRouteService {
         String dir = direction(direction);
         Route old = repo.listForGeofence(geofenceId).stream().filter(r -> r.direction().equals(dir)).findFirst().orElse(null);
         Input in = old == null
-                ? new Input(dir, null, mode, waypoints, path, widthM, null, null, null, null, null)
+                ? new Input(dir, null, mode, waypoints, path, widthM, null, null, null, null, null, null, null)
                 : new Input(dir, old.name(), mode, waypoints, path, widthM, old.otherGeofenceId(), old.weekdays(),
                         old.timeFrom() == null ? null : old.timeFrom().toString(),
-                        old.timeTo() == null ? null : old.timeTo().toString(), old.severity());
+                        old.timeTo() == null ? null : old.timeTo().toString(), old.severity(),
+                        old.stopMinutes(), old.alternatives());
         return old == null ? create(orgId, ownerUserId, geofenceId, in) : update(orgId, ownerUserId, geofenceId, old.id(), in);
     }
 
@@ -165,8 +174,24 @@ public class PlaceRouteService {
             to = time(in.timeTo(), "timeTo");
             if (!from.isBefore(to)) throw new IllegalArgumentException("timeFrom must be before timeTo");
         }
+        Integer stop = in.stopMinutes();
+        if (stop != null && (stop < MIN_STOP_MINUTES || stop > MAX_STOP_MINUTES)) {
+            throw new IllegalArgumentException("stopMinutes must be between " + MIN_STOP_MINUTES + " and " + MAX_STOP_MINUTES);
+        }
+        List<Line> alternatives = in.alternatives() == null ? List.of() : in.alternatives();
+        if (alternatives.size() > MAX_ALTERNATIVES) {
+            throw new IllegalArgumentException("A route can have at most " + MAX_ALTERNATIVES + " alternative roads");
+        }
+        for (Line line : alternatives) {
+            if (line == null) throw new IllegalArgumentException("alternatives has an empty road");
+            checkPoints(line.waypoints(), 2, MAX_WAYPOINTS, "alternative waypoints");
+            checkPoints(line.path(), 2, MAX_PATH_POINTS, "alternative path");
+            if (RouteWatch.length(line.path()) > MAX_LENGTH_M) {
+                throw new IllegalArgumentException("A route can be at most " + (int) (MAX_LENGTH_M / 1000) + " km long");
+            }
+        }
         return new Fields(dir, m, in.waypoints(), in.path(), width, name, in.otherGeofenceId(), days, from, to,
-                severity(in.severity()));
+                severity(in.severity()), stop, alternatives);
     }
 
     private static void requirePlace(Geofence place) {
@@ -316,6 +341,16 @@ public class PlaceRouteService {
         }
         watches.keySet().retainAll(next.keySet());
         next.forEach((imei, m) -> watches.put(imei, new ConcurrentHashMap<>(m)));
+        // A tracker that is not moving reports rarely: the stop may come due between two positions.
+        for (Map<UUID, Watch> mine : watches.values()) {
+            for (Watch w : mine.values()) {
+                try {
+                    checkStopped(w, now);
+                } catch (Exception e) {
+                    log.warn("Stop check failed for route={} imei={}: {}", w.route().routeId(), w.route().imei(), e.getMessage());
+                }
+            }
+        }
     }
 
     /**
@@ -330,16 +365,22 @@ public class PlaceRouteService {
             if (ts.isAfter(w.until())) continue;
             // A Wi-Fi / tower position coarser than the route is wide cannot say which street.
             if (accuracyM != null && accuracyM > Math.max(MAX_NETWORK_ACCURACY_M, w.route().widthM())) continue;
-            List<Pt> path = w.route().path();
-            double distance = RouteWatch.distanceToPath(lat, lng, path);
-            Pt start = path.get(0);
-            Pt end = path.get(path.size() - 1);
-            double toStart = StayDetector.meters(lat, lng, start.lat(), start.lng());
-            double toEnd = StayDetector.meters(lat, lng, end.lat(), end.lng());
+            // On any of the route's roads is on the route; its ends are the nearest end of any of them.
+            List<List<Pt>> lines = w.route().lines();
+            double distance = RouteWatch.distanceToLines(lat, lng, lines);
+            double toStart = Double.MAX_VALUE, toEnd = Double.MAX_VALUE;
+            for (List<Pt> line : lines) {
+                Pt start = line.get(0);
+                Pt end = line.get(line.size() - 1);
+                toStart = Math.min(toStart, StayDetector.meters(lat, lng, start.lat(), start.lng()));
+                toEnd = Math.min(toEnd, StayDetector.meters(lat, lng, end.lat(), end.lng()));
+            }
             RouteWatch.Event e;
             synchronized (w.trip()) {
                 e = RouteWatch.onFix(w.trip(), distance, toEnd, toStart, w.route().widthM(), ts, w.startedAt());
+                RouteWatch.notePosition(w.trip(), lat, lng, toStart, w.route().widthM(), ts);
             }
+            checkStopped(w, ts);
             AlarmSeverity chosen = severityOf(w.route());
             if (e == RouteWatch.Event.OFF_ROUTE) {
                 raise(w.route(), AlarmType.ROUTE_DEVIATION, chosen, ts, lat, lng, distance);
@@ -349,6 +390,19 @@ public class PlaceRouteService {
                 raise(w.route(), AlarmType.BACK_ON_ROUTE, AlarmSeverity.INFO, ts, lat, lng, distance);
             }
         }
+    }
+
+    private void checkStopped(Watch w, Instant now) {
+        Integer minutes = w.route().stopMinutes();
+        if (minutes == null || now.isAfter(w.until())) return;
+        double lat, lng;
+        synchronized (w.trip()) {
+            if (!RouteWatch.stopped(w.trip(), minutes, w.startedAt(), now)) return;
+            lat = w.trip().stillLat();
+            lng = w.trip().stillLng();
+        }
+        raise(w.route(), AlarmType.ROUTE_STOPPED, severityOf(w.route()), now, lat, lng,
+                RouteWatch.distanceToLines(lat, lng, w.route().lines()));
     }
 
     private static AlarmSeverity severityOf(Watchable r) {
@@ -373,9 +427,25 @@ public class PlaceRouteService {
         if (r.otherName() != null) meta.put("otherPlaceName", r.otherName());
         meta.put("widthM", r.widthM());
         meta.put("distanceM", (int) Math.round(distanceM));
+        if (type == AlarmType.ROUTE_STOPPED && r.stopMinutes() != null) meta.put("stopMinutes", r.stopMinutes());
         alarmService.raise(r.orgId(), r.imei(), type, severity, ts, lat, lng, meta);
+        if (type != AlarmType.BACK_ON_ROUTE) askForLivePositions(r);
         log.info("Route watch: imei={} place={} direction={} {} distance={}m", r.imei(), r.placeName(), r.direction(),
                 type, Math.round(distanceM));
+    }
+
+    /**
+     * The parent has just been told something is off: a connected tracker is asked to report every
+     * few seconds for ten minutes, so the map they open shows where the person is going. A watch
+     * is already asked about once a minute by its own server; a tracker that is not connected
+     * cannot be asked. Never lets a failure here spoil the alert.
+     */
+    private void askForLivePositions(Watchable r) {
+        try {
+            if (commands.isOnline(r.imei())) commands.liveTracking(r.orgId(), r.imei(), LIVE_SECONDS);
+        } catch (Exception e) {
+            log.debug("Live tracking after a route alert could not be asked for imei={}: {}", r.imei(), e.getMessage());
+        }
     }
 
     /** People on a watched trip right now (for tests and diagnostics). */
