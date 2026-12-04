@@ -6,14 +6,14 @@ import { colors, radius, space } from "@/theme";
 
 /**
  * Support / contact us (owner, 2026-11-05). The same details as the website's Contact page
- * (frontend/src/components/landing/shared.tsx CONTACT): the pre-order number from the product
- * poster, for calls and WhatsApp. Keep the two in sync; add an email or address only when the
+ * (frontend/src/components/landing/shared.tsx CONTACT): the contact number the owner gave
+ * (01408-500100 since 2026-12-04), for calls and WhatsApp. Keep the two in sync; add an email or address only when the
  * owner supplies a real one.
  */
 export const CONTACT = {
-  phoneDisplay: "01629-563645",
-  phoneTel: "+8801629563645",
-  whatsappNumber: "8801629563645",
+  phoneDisplay: "01408-500100",
+  phoneTel: "+8801408500100",
+  whatsappNumber: "8801408500100",
 };
 
 const WEBSITE = "https://eyeoniot.com/contact";

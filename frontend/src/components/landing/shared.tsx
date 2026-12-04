@@ -6,14 +6,14 @@ import { motion, useInView } from "framer-motion";
 import { useLanguage } from "./LanguageContext";
 
 /* ── Contact ────────────────────────────────────────────────────
- * The only verified contact detail is the pre-order number printed on the
- * product poster. Do not add an email, office address or opening hours here
+ * The only verified contact detail is the contact number the owner gave
+ * (01408-500100 since 2026-12-04). Do not add an email, office address or opening hours here
  * until the business owner supplies real ones.
  */
 export const CONTACT = {
-  phoneDisplay: "01629-563645",
-  phoneTel: "+8801629563645",
-  whatsappNumber: "8801629563645",
+  phoneDisplay: "01408-500100",
+  phoneTel: "+8801408500100",
+  whatsappNumber: "8801408500100",
 };
 
 export function whatsappLink(text?: string): string {
