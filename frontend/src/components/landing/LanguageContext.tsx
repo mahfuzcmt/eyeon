@@ -279,8 +279,8 @@ const translations: Record<string, { en: string; bn: string }> = {
   },
   "faq.q7": { en: "How much does it cost, and how do I order?", bn: "দাম কত, আর অর্ডার করব কীভাবে?" },
   "faq.a7": {
-    en: "We are taking pre-orders now. Call or WhatsApp 01629-563645 and we will tell you the price and delivery details.",
-    bn: "এখন প্রি-অর্ডার নেওয়া হচ্ছে। 01629-563645 নম্বরে কল বা WhatsApp করুন - দাম আর ডেলিভারির বিষয়ে জানিয়ে দেব।",
+    en: "We are taking pre-orders now. Call or WhatsApp 01408-500100 and we will tell you the price and delivery details.",
+    bn: "এখন প্রি-অর্ডার নেওয়া হচ্ছে। 01408-500100 নম্বরে কল বা WhatsApp করুন - দাম আর ডেলিভারির বিষয়ে জানিয়ে দেব।",
   },
   "faq.q8": { en: "We are a school. How do we start?", bn: "আমরা একটি স্কুল। শুরু করব কীভাবে?" },
   "faq.a8": {
@@ -510,8 +510,8 @@ const translations: Record<string, { en: string; bn: string }> = {
   "pricing.badge": { en: "Price & pre-order", bn: "দাম ও প্রি-অর্ডার" },
   "pricing.title": { en: "Pre-orders are open", bn: "প্রি-অর্ডার চলছে" },
   "pricing.desc": {
-    en: "Prices are not published on the website yet. Call 01629-563645 and we will tell you the price and when to expect delivery.",
-    bn: "দাম এখনো ওয়েবসাইটে দেওয়া হয়নি। 01629-563645 নম্বরে কল করলেই দাম আর ডেলিভারির সময় জানিয়ে দেব।",
+    en: "Prices are not published on the website yet. Call 01408-500100 and we will tell you the price and when to expect delivery.",
+    bn: "দাম এখনো ওয়েবসাইটে দেওয়া হয়নি। 01408-500100 নম্বরে কল করলেই দাম আর ডেলিভারির সময় জানিয়ে দেব।",
   },
   "pricing.get.title": { en: "What you get", bn: "যা যা পাবেন" },
   "pricing.get1.title": {
@@ -613,8 +613,8 @@ const translations: Record<string, { en: string; bn: string }> = {
   "contact.form.messagePlaceholder": { en: "Tell us what you would like to know...", bn: "কী জানতে চান, লিখুন..." },
   "contact.form.submit": { en: "Send on WhatsApp", bn: "WhatsApp-এ পাঠান" },
   "contact.form.note": {
-    en: "This opens WhatsApp with your message ready to send to 01629-563645. Nothing is sent until you press send there.",
-    bn: "বাটনে চাপলে WhatsApp খুলবে, আর আপনার বার্তাটি 01629-563645 নম্বরে পাঠানোর জন্য তৈরি থাকবে। সেখানে সেন্ড না চাপা পর্যন্ত কিছুই যাবে না।",
+    en: "This opens WhatsApp with your message ready to send to 01408-500100. Nothing is sent until you press send there.",
+    bn: "বাটনে চাপলে WhatsApp খুলবে, আর আপনার বার্তাটি 01408-500100 নম্বরে পাঠানোর জন্য তৈরি থাকবে। সেখানে সেন্ড না চাপা পর্যন্ত কিছুই যাবে না।",
   },
   "contact.form.intro": { en: "EyeOn enquiry", bn: "EyeOn জিজ্ঞাসা" },
 
