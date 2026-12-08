@@ -21,6 +21,61 @@ export function whatsappLink(text?: string): string {
   return text ? `${base}?text=${encodeURIComponent(text)}` : base;
 }
 
+/* ── Social media ───────────────────────────────────────────────
+ * The owner's own pages (given 2026-12-08). Add another network only when the
+ * owner supplies its link.
+ */
+export const SOCIAL = {
+  youtube: "https://www.youtube.com/@EyeOnIOT",
+  facebook: "https://www.facebook.com/profile.php?id=61594094085522",
+};
+
+const SOCIAL_ICONS = {
+  facebook:
+    "M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.1 4.388 23.094 10.125 24v-8.437H7.078v-3.49h3.047V9.413c0-3.026 1.792-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.971h-1.513c-1.491 0-1.956.931-1.956 1.886v2.264h3.328l-.532 3.49h-2.796V24C19.612 23.094 24 18.1 24 12.073z",
+  youtube:
+    "M23.498 6.186a3.016 3.016 0 00-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 00.502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 002.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 002.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z",
+};
+
+export function SocialIcon({ network, className = "h-5 w-5" }: { network: keyof typeof SOCIAL; className?: string }) {
+  return (
+    <svg className={className} fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={SOCIAL_ICONS[network]} />
+    </svg>
+  );
+}
+
+const SOCIAL_NAMES: { network: keyof typeof SOCIAL; name: string }[] = [
+  { network: "facebook", name: "Facebook" },
+  { network: "youtube", name: "YouTube" },
+];
+
+/** Round Facebook / YouTube buttons. `onDark` = placed on a teal background. */
+export function SocialLinks({ onDark = false, className = "" }: { onDark?: boolean; className?: string }) {
+  const { t } = useLanguage();
+  return (
+    <div className={`flex gap-3 ${className}`}>
+      {SOCIAL_NAMES.map(({ network, name }) => (
+        <a
+          key={network}
+          href={SOCIAL[network]}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`${t("footer.followUs")}: ${name}`}
+          title={name}
+          className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors focus:outline-none focus-visible:ring-[3px] ${
+            onDark
+              ? "bg-white/10 text-white hover:bg-sun-400 hover:text-ink-900 focus-visible:ring-sun-300"
+              : "bg-brand-50 text-brand-600 hover:bg-brand-500 hover:text-white focus-visible:ring-brand-500"
+          }`}
+        >
+          <SocialIcon network={network} />
+        </a>
+      ))}
+    </div>
+  );
+}
+
 /* ── Animation ─────────────────────────────────────────────────── */
 export const fadeInUp = {
   hidden: { opacity: 0, y: 30 },

@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
 import { useLanguage } from "../LanguageContext";
-import { AnimatedSection, CONTACT, Icon, ICONS, PageHero, WhatsAppIcon, fadeInUp, whatsappLink } from "../shared";
+import { AnimatedSection, CONTACT, Icon, ICONS, PageHero, SocialLinks, WhatsAppIcon, fadeInUp, whatsappLink } from "../shared";
 
 type Role = "parent" | "school" | "coaching" | "other";
 const ROLES: Role[] = ["parent", "school", "coaching", "other"];
@@ -93,6 +93,14 @@ export function ContactPage() {
                       <div className="text-sm font-semibold uppercase tracking-wider text-ink-500">{t("contact.supportLabel")}</div>
                       <div className="mt-1 text-[16px] font-medium text-ink-900">{t("contact.supportNote")}</div>
                     </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 rounded-2xl border border-surface-300 bg-surface-50 p-5">
+                    <div>
+                      <div className="text-sm font-semibold uppercase tracking-wider text-ink-500">{t("contact.socialLabel")}</div>
+                      <div className="mt-1 text-[16px] font-medium text-ink-900">{t("contact.socialNote")}</div>
+                    </div>
+                    <SocialLinks className="shrink-0" />
                   </div>
                 </div>
               </motion.div>
