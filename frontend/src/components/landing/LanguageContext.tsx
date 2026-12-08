@@ -626,6 +626,9 @@ const translations: Record<string, { en: string; bn: string }> = {
   "footer.quickLinks": { en: "Pages", bn: "পেজ" },
   "footer.contactUs": { en: "Pre-order & enquiries", bn: "প্রি-অর্ডার ও জিজ্ঞাসা" },
   "footer.support": { en: "Support in Bengali", bn: "বাংলায় সাপোর্ট" },
+  "footer.followUs": { en: "Follow us", bn: "আমাদের সাথে থাকুন" },
+  "contact.socialLabel": { en: "Facebook & YouTube", bn: "ফেসবুক ও ইউটিউব" },
+  "contact.socialNote": { en: "News, videos and how-to guides.", bn: "খবর, ভিডিও আর ব্যবহারের নির্দেশনা।" },
   "legal.badge": { en: "EyeOn", bn: "EyeOn" },
   "legal.privacy.title": { en: "Privacy policy", bn: "গোপনীয়তা নীতি" },
   "legal.privacy.desc": {

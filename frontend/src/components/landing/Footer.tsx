@@ -4,7 +4,7 @@ import Link from "next/link";
 import { EyeOnLogo } from "@/components/brand/EyeOnLogo";
 import { StoreBadgeArt } from "@/components/brand/StoreBadges";
 import { useLanguage } from "./LanguageContext";
-import { CONTACT, Icon, ICONS, WhatsAppIcon, whatsappLink } from "./shared";
+import { CONTACT, Icon, ICONS, SocialLinks, WhatsAppIcon, whatsappLink } from "./shared";
 
 const NAV_LINKS = [
   { key: "nav.home", href: "/" },
@@ -18,8 +18,8 @@ const NAV_LINKS = [
 
 /*
  * Deliberately absent until the business owner supplies real ones: office address,
- * email, social media links, payment-method badges, certifications, and links to
- * privacy / terms pages (those routes do not exist yet).
+ * email, payment-method badges and certifications. Social media: Facebook and
+ * YouTube only (SOCIAL in shared.tsx).
  */
 export function Footer() {
   const { t } = useLanguage();
@@ -87,6 +87,9 @@ export function Footer() {
                 {t("footer.support")}
               </li>
             </ul>
+
+            <h4 className="mb-4 mt-8 text-sm font-semibold uppercase tracking-wider text-sun-300">{t("footer.followUs")}</h4>
+            <SocialLinks onDark />
           </div>
         </div>
 
