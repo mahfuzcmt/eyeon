@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
+import Script from "next/script";
 import "./globals.css";
 
 // Self-hosted fonts via fontsource (no build-time fetches to fonts.gstatic.com).
@@ -39,6 +40,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={locale}>
       <body>
         <LocaleProvider initialLocale={locale}>{children}</LocaleProvider>
+        {/* Mesiqo chat widget, loaded at the end of <body> on every page. */}
+        <Script
+          src="https://app.mesiqo.com/widget.js"
+          data-widget-id="f3ea4801-9a04-499f-a20a-02f9cb80ea7b"
+          strategy="afterInteractive"
+        />
       </body>
     </html>
   );
