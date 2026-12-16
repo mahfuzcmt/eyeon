@@ -31,6 +31,7 @@ export type VehicleAction =
   | "live"
   | "command"
   | "settings"
+  | "sos"
   | "share"
   | "edit"
   | "details"
@@ -562,6 +563,7 @@ const MENU_ITEMS: { action: VehicleAction; label: StringKey }[] = [
   { action: "playback", label: "act.playback" },
   { action: "live", label: "act.live" },
   { action: "command", label: "act.command" },
+  { action: "sos", label: "act.sos" },
   { action: "settings", label: "act.settings" },
   { action: "share", label: "act.share" },
   { action: "details", label: "act.details" },

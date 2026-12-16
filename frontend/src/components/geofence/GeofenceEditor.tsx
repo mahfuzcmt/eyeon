@@ -7,6 +7,7 @@ import { DEFAULT_ZOOM, DHAKA_CENTER, createBaseLayer } from "@/lib/leaflet";
 import { SEARCH_DEBOUNCE_MS, SEARCH_MIN_CHARS, searchAddress, type GeocodeResult } from "@/lib/geocode";
 import { useLocale, type StringKey } from "@/lib/i18n";
 import { extractError } from "@/lib/api";
+import { useRoadCorridor } from "@/hooks/useRoadCorridor";
 import { formatNumber } from "@/lib/format";
 import type {
   GeofenceCreate,
@@ -16,6 +17,7 @@ import type {
   GeofenceView,
   LatLng,
   PlaceType,
+  RouteMode,
 } from "@/types/domain";
 
 const PLACE_TYPES: PlaceType[] = ["HOME", "SCHOOL", "COACHING", "MOSQUE", "HOSPITAL", "RELATIVE", "OTHER"];
@@ -23,6 +25,12 @@ const PLACE_TYPES: PlaceType[] = ["HOME", "SCHOOL", "COACHING", "MOSQUE", "HOSPI
 const MIN_PLACE_RADIUS_M = 80;
 const PLACE_COLOR = "#0F6B5C";
 const BOUNDARY_COLOR = "#D97706";
+/** Metres either side of a road. GPS is often 10-30 m off, so nothing narrower than 50 m. */
+const ROAD_WIDTHS = [50, 100, 150, 200, 300];
+/** What the road service takes in one request. */
+const MAX_ROAD_POINTS = 25;
+/** An area made from a road has hundreds of corners: dots on all of them would hide the map. */
+const MAX_VERTEX_DOTS = 40;
 
 interface Props {
   /** Decides the form: a trusted place is always a circle with a type; a boundary can be any shape. */
@@ -54,6 +62,15 @@ export function GeofenceEditor({ kind, initial, start, onSubmit, onCancel }: Pro
   const [center, setCenter] = useState<LatLng | null>(initial?.center ?? start ?? null);
   const [radiusM, setRadiusM] = useState<number>(initial?.radiusM ?? (isPlace ? 150 : 200));
   const [polygon, setPolygon] = useState<LatLng[]>(initial?.polygon ?? []);
+  // "Along a road": the tapped points are followed by road and saved as the area around that road.
+  // It is stored as a polygon, so an existing one opens as a polygon; choosing this shape again
+  // draws a new road.
+  const [alongRoad, setAlongRoad] = useState(false);
+  const [roadTaps, setRoadTaps] = useState<LatLng[]>([]);
+  const [roadMode, setRoadMode] = useState<RouteMode>("VEHICLE");
+  const [roadWidth, setRoadWidth] = useState(100);
+  const corridor = useRoadCorridor(alongRoad, roadTaps, roadMode, roadWidth);
+  const shownPolygon = alongRoad ? corridor.polygon : polygon;
   // A new place is named after its type ("Home") until the user types something else.
   const nameTouched = useRef(!!initial);
   const [busy, setBusy] = useState(false);
@@ -77,9 +94,9 @@ export function GeofenceEditor({ kind, initial, start, onSubmit, onCancel }: Pro
   const canSave = useMemo(() => {
     const hasName = !!name.trim();
     const circleOk = type === "CIRCLE" ? (center !== null && radiusM >= minRadius) : true;
-    const polygonOk = type === "POLYGON" ? (polygon.length >= 3) : true;
+    const polygonOk = type === "POLYGON" ? (shownPolygon.length >= 3) : true;
     return hasName && (type === "CIRCLE" ? circleOk : polygonOk) && (!alertsOff || silentOk);
-  }, [name, type, center, radiusM, polygon, minRadius, alertsOff, silentOk]);
+  }, [name, type, center, radiusM, shownPolygon, minRadius, alertsOff, silentOk]);
 
   useEffect(() => {
     if (isPlace && !nameTouched.current) setName(t(`place.type.${placeType}` as StringKey));
@@ -143,6 +160,8 @@ export function GeofenceEditor({ kind, initial, start, onSubmit, onCancel }: Pro
         setCenter(ll);
         // The pin was moved by hand: the searched address no longer describes it.
         setAddress(null);
+      } else if (alongRoad) {
+        setRoadTaps((prev) => (prev.length < MAX_ROAD_POINTS ? [...prev, ll] : prev));
       } else {
         setPolygon((prev) => [...prev, ll]);
       }
@@ -153,7 +172,7 @@ export function GeofenceEditor({ kind, initial, start, onSubmit, onCancel }: Pro
     return () => {
       map.off("click", onClick);
     };
-  }, [type]);
+  }, [type, alongRoad]);
 
   // Render circle preview
   useEffect(() => {
@@ -196,10 +215,10 @@ export function GeofenceEditor({ kind, initial, start, onSubmit, onCancel }: Pro
     for (const m of vertexMarkersRef.current) m.remove();
     vertexMarkersRef.current = [];
 
-    if (type === "POLYGON" && polygon.length > 0) {
-      const coords = polygon.map((p) => [p.lat, p.lng] as [number, number]);
+    if (type === "POLYGON" && shownPolygon.length > 0) {
+      const coords = shownPolygon.map((p) => [p.lat, p.lng] as [number, number]);
 
-      if (polygon.length >= 3) {
+      if (shownPolygon.length >= 3) {
         // Draw polygon
         const poly = L.polygon(coords, {
           color: color,
@@ -218,7 +237,7 @@ export function GeofenceEditor({ kind, initial, start, onSubmit, onCancel }: Pro
       }
 
       // Vertex markers
-      polygon.forEach((p) => {
+      (alongRoad || shownPolygon.length > MAX_VERTEX_DOTS ? [] : shownPolygon).forEach((p) => {
         const vertexIcon = L.divIcon({
           html: `<div style="width:8px;height:8px;border-radius:50%;background:${color};border:1.5px solid #0A1928;"></div>`,
           className: '',
@@ -229,7 +248,37 @@ export function GeofenceEditor({ kind, initial, start, onSubmit, onCancel }: Pro
         vertexMarkersRef.current.push(m);
       });
     }
-  }, [type, polygon, color]);
+  }, [type, shownPolygon, alongRoad, color]);
+
+  // The road itself and the points tapped on it.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !alongRoad) return;
+    const layer = L.layerGroup().addTo(map);
+    const line = corridor.road?.path ?? roadTaps;
+    if (line.length >= 2) {
+      L.polyline(line.map((p) => [p.lat, p.lng] as [number, number]), {
+        color,
+        weight: 4,
+        dashArray: corridor.road?.roads ? undefined : "8 8",
+        interactive: false,
+      }).addTo(layer);
+    }
+    roadTaps.forEach((p, i) => {
+      L.marker([p.lat, p.lng], {
+        interactive: false,
+        icon: L.divIcon({
+          className: "",
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+          html: `<div style="width:24px;height:24px;border-radius:50%;background:${color};color:#fff;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font:600 12px/1 sans-serif">${i + 1}</div>`,
+        }),
+      }).addTo(layer);
+    });
+    return () => {
+      layer.remove();
+    };
+  }, [alongRoad, corridor.road, roadTaps, color]);
 
   // Search as you type, once the typing pauses; an answer to an older query is dropped.
   useEffect(() => {
@@ -288,7 +337,7 @@ export function GeofenceEditor({ kind, initial, start, onSubmit, onCancel }: Pro
         ...(isPlace ? { placeType } : {}),
         ...(type === "CIRCLE"
           ? { center: center!, radiusM }
-          : { polygon }),
+          : { polygon: shownPolygon }),
       };
       await onSubmit(req);
     } catch (err) {
@@ -352,9 +401,12 @@ export function GeofenceEditor({ kind, initial, start, onSubmit, onCancel }: Pro
           <span className="mb-1 block text-[14px] text-ink-400">{t("geo.shape")}</span>
           <select
             className="input"
-            value={type}
+            value={alongRoad ? "ROAD" : type}
             onChange={(e) => {
-              const next = e.target.value as GeofenceType;
+              const road = e.target.value === "ROAD";
+              const next = road ? "POLYGON" : (e.target.value as GeofenceType);
+              setAlongRoad(road);
+              if (!road) setRoadTaps([]);
               setType(next);
               if (next === "CIRCLE") setPolygon([]);
               else setCenter(null);
@@ -362,8 +414,41 @@ export function GeofenceEditor({ kind, initial, start, onSubmit, onCancel }: Pro
           >
             <option value="CIRCLE">{t("geo.circle")}</option>
             <option value="POLYGON">{t("geo.polygon")}</option>
+            <option value="ROAD">{t("geo.road")}</option>
           </select>
         </label>
+        )}
+
+        {alongRoad && (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              {(["VEHICLE", "WALK"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={roadMode === m}
+                  onClick={() => setRoadMode(m)}
+                  className={`min-h-[40px] rounded-md border px-2 text-[14px] font-semibold transition ${
+                    roadMode === m
+                      ? "border-sun-400 bg-sun-400 text-ink-900"
+                      : "border-surface-300 bg-white text-ink-700 hover:bg-surface-50"
+                  }`}
+                >
+                  {t(m === "WALK" ? "route.walk" : "route.vehicle")}
+                </button>
+              ))}
+            </div>
+            <label className="text-[15px]">
+              <span className="mb-1 block text-[14px] text-ink-500">{t("geo.roadWidth")}</span>
+              <select className="input" value={roadWidth} onChange={(e) => setRoadWidth(Number(e.target.value))}>
+                {ROAD_WIDTHS.map((w) => (
+                  <option key={w} value={w}>
+                    {formatNumber(w, locale)} {t("geo.unitM")}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
         )}
 
         {type === "CIRCLE" && (
@@ -448,10 +533,33 @@ export function GeofenceEditor({ kind, initial, start, onSubmit, onCancel }: Pro
         </label>
 
         <div className="rounded border border-dashed border-surface-300/30 p-2 text-[14px] text-ink-400">
-          {isPlace ? t("place.clickMap") : type === "CIRCLE" ? t("geo.clickToSetCenter") : t("geo.clickToAddVertex")}
+          {alongRoad ? t("geo.roadClick") : isPlace ? t("place.clickMap") : type === "CIRCLE" ? t("geo.clickToSetCenter") : t("geo.clickToAddVertex")}
         </div>
 
-        {type === "POLYGON" && polygon.length > 0 && (
+        {alongRoad && roadTaps.length > 0 && (
+          <div className="space-y-2 text-[14px] text-ink-700" aria-live="polite">
+            <div>
+              {corridor.busy
+                ? t("route.snapping")
+                : corridor.road && !corridor.road.roads
+                  ? t("route.straight")
+                  : corridor.road
+                    ? t("route.length").replace("{km}", formatNumber(corridor.road.lengthM / 1000, locale, { maximumFractionDigits: 1 }))
+                    : null}
+            </div>
+            <div className="flex gap-2">
+              <button type="button" className="btn-ghost flex-1 text-[14px]" onClick={() => setRoadTaps((prev) => prev.slice(0, -1))}>
+                {t("route.undo")}
+              </button>
+              <button type="button" className="btn-ghost flex-1 text-[14px]" onClick={() => setRoadTaps([])}>
+                {t("route.clear")}
+              </button>
+            </div>
+          </div>
+        )}
+        {alongRoad && corridor.error && <div className="text-[14px] text-alarm-red">{corridor.error}</div>}
+
+        {type === "POLYGON" && !alongRoad && polygon.length > 0 && (
           <button
             type="button"
             className="btn-ghost text-[14px]"

@@ -132,6 +132,12 @@ public final class GeofenceDtos {
     /** {@code roads} false: the road service had no answer and the line is straight between the points. */
     public record SnapView(java.util.List<LatLng> path, double lengthM, boolean roads) {}
 
+    /** A road line and the distance from it that still counts as being on it. */
+    public record CorridorRequest(java.util.List<LatLng> path, Integer widthM) {}
+
+    /** The ring to save as a POLYGON boundary. */
+    public record CorridorView(java.util.List<LatLng> polygon) {}
+
     public static java.util.List<LatLng> latLngs(java.util.List<com.webinnovation.eyeon.service.RouteWatch.Pt> pts) {
         return pts.stream().map(p -> new LatLng(p.lat(), p.lng())).toList();
     }

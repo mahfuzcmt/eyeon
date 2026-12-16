@@ -56,6 +56,7 @@ public class PlaceRouteService {
     static final int MAX_WAYPOINTS = 25;
     static final int MAX_PATH_POINTS = 5000;
     static final double MAX_LENGTH_M = 60_000;
+    static final int MIN_CORRIDOR_M = 20;
     /** A Wi-Fi / cell position this coarse says nothing about which street someone is on. */
     static final int MAX_NETWORK_ACCURACY_M = 50;
     static final int MAX_ROUTES_PER_PLACE = 10;
@@ -143,10 +144,7 @@ public class PlaceRouteService {
         requirePlace(geofences.getOrThrow(orgId, ownerUserId, geofenceId));
         String dir = direction(in.direction());
         String m = mode(in.mode());
-        int width = in.widthM() == null ? DEFAULT_WIDTH_M : in.widthM();
-        if (width < MIN_WIDTH_M || width > MAX_WIDTH_M) {
-            throw new IllegalArgumentException("widthM must be between " + MIN_WIDTH_M + " and " + MAX_WIDTH_M);
-        }
+        int width = width(in.widthM());
         checkPoints(in.waypoints(), 2, MAX_WAYPOINTS, "waypoints");
         checkPoints(in.path(), 2, MAX_PATH_POINTS, "path");
         if (RouteWatch.length(in.path()) > MAX_LENGTH_M) {
@@ -261,6 +259,26 @@ public class PlaceRouteService {
         boolean onRoads = path != null;
         if (path == null) path = points;
         return new Snapped(path, RouteWatch.length(path), onRoads);
+    }
+
+    /** The area around a road line, to save as a boundary ("geofence along a road"). */
+    public List<Pt> corridor(List<Pt> path, Integer widthM) {
+        checkPoints(path, 2, MAX_PATH_POINTS, "path");
+        int width = width(widthM);
+        double length = RouteWatch.length(path);
+        if (length < MIN_CORRIDOR_M) throw new IllegalArgumentException("The road must be at least " + MIN_CORRIDOR_M + " m long");
+        if (length > MAX_LENGTH_M) {
+            throw new IllegalArgumentException("A road can be at most " + (int) (MAX_LENGTH_M / 1000) + " km long");
+        }
+        return repo.corridor(path, width);
+    }
+
+    private static int width(Integer widthM) {
+        int width = widthM == null ? DEFAULT_WIDTH_M : widthM;
+        if (width < MIN_WIDTH_M || width > MAX_WIDTH_M) {
+            throw new IllegalArgumentException("widthM must be between " + MIN_WIDTH_M + " and " + MAX_WIDTH_M);
+        }
+        return width;
     }
 
     private static String direction(String d) {

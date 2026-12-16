@@ -94,6 +94,8 @@ export default function DashboardPage() {
         case "live": setPanel("live"); break;
         case "command": setPanel("command"); break;
         case "settings": setPanel("settings"); break;
+        // Both settings panels (tracker and watch) open on the SOS numbers.
+        case "sos": setPanel("settings"); break;
         case "share": setPanel("share"); break;
         case "edit": setPanel("edit"); break;
         case "details": router.push(`/dashboard/devices/${imei}`); break;

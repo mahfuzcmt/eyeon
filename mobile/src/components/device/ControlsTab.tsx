@@ -185,6 +185,14 @@ export default function ControlsTab({ imei, orgId }: { imei: string; orgId: stri
               <CommandBtn label={t("cmd.live")} tone="neutral" icon="▶" disabled={busy !== null} loading={busy === "live"} onPress={() => runCommand("live")} fullWidth />
               <CommandBtn label={t("cmd.find")} tone="neutral" icon="🔔" disabled={busy !== null} loading={busy === "find"} onPress={confirmFind} fullWidth />
               <CommandBtn
+                label={t("ws.title")}
+                tone="neutral"
+                icon="🆘"
+                disabled={busy !== null}
+                onPress={() => router.push({ pathname: "/tracker-settings", params: { imei, name: device?.name ?? "" } })}
+                fullWidth
+              />
+              <CommandBtn
                 label={t("act.settings")}
                 tone="neutral"
                 icon="⚙️"

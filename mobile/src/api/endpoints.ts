@@ -442,6 +442,12 @@ export async function snapRoute(points: LatLng[], mode: RouteMode): Promise<Rout
   return r.data;
 }
 
+/** The area within `widthM` metres of a road line, to save as a polygon geofence. */
+export async function roadCorridor(path: LatLng[], widthM: number): Promise<LatLng[]> {
+  const r = await api.post<{ polygon: LatLng[] }>("/geofences/routes/corridor", { path, widthM });
+  return r.data.polygon;
+}
+
 // ----- Tracker settings -----
 export async function getTrackerSettings(imei: string): Promise<TrackerSettingsData> {
   const r = await api.get<TrackerSettingsData>(`/devices/${imei}/settings`);

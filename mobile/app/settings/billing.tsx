@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { listMySubscriptions } from "@/api/endpoints";
 import { ErrorText, FormScreen, Hint, Panel, SecondaryButton } from "@/components/settings/kit";
+import { PaymentMethods } from "@/components/PaymentMethods";
 import { useDevices } from "@/hooks/useDevices";
 import { useI18n, type StringKey } from "@/i18n";
 import { colors, space } from "@/theme";
@@ -33,6 +34,11 @@ export default function BillingScreen() {
 
   return (
     <FormScreen title={t("set.billing")}>
+      {subs ? (
+        <Panel>
+          <PaymentMethods subscriptions={subs} />
+        </Panel>
+      ) : null}
       {error ? (
         <Panel>
           <ErrorText>{error}</ErrorText>

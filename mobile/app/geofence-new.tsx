@@ -14,15 +14,22 @@ import {
 } from "@/api/endpoints";
 import { extractError } from "@/api/client";
 import { useDevices } from "@/hooks/useDevices";
+import { useRoadCorridor } from "@/hooks/useRoadCorridor";
 import WebMap, { MapVehicle } from "@/components/WebMap";
 import { AddressSearch } from "@/components/AddressSearch";
 import { Chip, Field, Loading, PrimaryButton } from "@/ui";
 import { fmtDistance } from "@/format";
 import { useI18n, type StringKey } from "@/i18n";
 import { colors, radius, space, touch } from "@/theme";
-import type { GeofenceNotifyOn, GeofenceType, LatLng, LocationView } from "@/types";
+import type { GeofenceNotifyOn, GeofenceType, LatLng, LocationView, RouteMode } from "@/types";
 
 const RADIUS_PRESETS = [100, 250, 500, 1000, 2000, 5000];
+/** Metres either side of a road. GPS is often 10-30 m off, so nothing narrower than 50 m. */
+const ROAD_WIDTHS = [50, 100, 150, 200, 300];
+/** What the road service takes in one request. */
+const MAX_ROAD_POINTS = 25;
+/** An area made from a road has hundreds of corners: numbering them all would hide the map. */
+const MAX_CORNER_PINS = 40;
 const MIN_RADIUS_M = 10;
 const MAX_RADIUS_M = 50_000;
 const NOTIFY_OPTIONS: { value: GeofenceNotifyOn; label: StringKey }[] = [
@@ -48,7 +55,8 @@ function samePoints(a: LatLng[], b: LatLng[]): boolean {
 
 /**
  * Add a boundary, or edit one when opened with `?id=` - the mobile counterpart of the web's
- * GeofenceEditor for boundaries: circle or polygon (tap the corners), alerts, colour, people.
+ * GeofenceEditor for boundaries: circle, polygon (tap the corners) or along a road (tap a few
+ * points on it), alerts, colour, people. A road is saved as a polygon, so it opens as one later.
  */
 export default function GeofenceNewScreen() {
   const { t } = useI18n();
@@ -67,6 +75,12 @@ export default function GeofenceNewScreen() {
   const [center, setCenter] = useState<LatLng | null>(start);
   const [radiusM, setRadiusM] = useState(500);
   const [corners, setCorners] = useState<LatLng[]>([]);
+  const [alongRoad, setAlongRoad] = useState(false);
+  const [roadTaps, setRoadTaps] = useState<LatLng[]>([]);
+  const [roadMode, setRoadMode] = useState<RouteMode>("VEHICLE");
+  const [roadWidth, setRoadWidth] = useState(100);
+  const corridor = useRoadCorridor(alongRoad, roadTaps, roadMode, roadWidth);
+  const shownCorners = alongRoad ? corridor.polygon : corners;
   const [notifyOn, setNotifyOn] = useState<GeofenceNotifyOn>("BOTH");
   const [color, setColor] = useState(ZONE_COLORS[0]);
   const [address, setAddress] = useState<string | null>(null);
@@ -184,16 +198,25 @@ export default function GeofenceNewScreen() {
     [shape, center, radiusM, color],
   );
   const polygonOverlay = useMemo(
-    () => (shape === "POLYGON" && corners.length > 0 ? { points: corners, color } : null),
-    [shape, corners, color],
+    () => (shape === "POLYGON" && shownCorners.length > 0 ? { points: shownCorners, color } : null),
+    [shape, shownCorners, color],
   );
-  const pins = useMemo(() => (shape === "POLYGON" ? corners : []), [shape, corners]);
+  const pins = useMemo(() => {
+    if (alongRoad) return roadTaps;
+    return shape === "POLYGON" && corners.length <= MAX_CORNER_PINS ? corners : [];
+  }, [alongRoad, roadTaps, shape, corners]);
+  const roadLine = useMemo<[number, number][]>(
+    () => (alongRoad ? (corridor.road?.path ?? []).map((p) => [p.lng, p.lat]) : []),
+    [alongRoad, corridor.road],
+  );
 
   function onMapPress(p: LatLng) {
     setError(null);
     if (shape === "CIRCLE") {
       setCenter(p);
       setAddress(null); // moved by hand: the searched address no longer describes it
+    } else if (alongRoad) {
+      setRoadTaps((prev) => (prev.length < MAX_ROAD_POINTS ? [...prev, p] : prev));
     } else {
       setCorners((prev) => [...prev, p]);
     }
@@ -209,10 +232,11 @@ export default function GeofenceNewScreen() {
     });
   }
 
-  function changeShape(next: GeofenceType) {
-    if (next === shape) return;
+  function changeShape(next: GeofenceType, road = false) {
+    if (next === shape && road === alongRoad) return;
     setError(null);
     setShape(next);
+    setAlongRoad(road);
   }
 
   // "No alerts" saves a boundary that never tells anyone anything: ask first (as for a place).
@@ -226,7 +250,11 @@ export default function GeofenceNewScreen() {
       setError(t("geo.tapCenter"));
       return;
     }
-    if (shape === "POLYGON" && corners.length < 3) {
+    if (alongRoad && shownCorners.length < 3) {
+      setError(corridor.error ?? t(corridor.busy ? "route.snapping" : "geo.roadTap"));
+      return;
+    }
+    if (shape === "POLYGON" && shownCorners.length < 3) {
       setError(t("geo.errPolygon"));
       return;
     }
@@ -257,8 +285,8 @@ export default function GeofenceNewScreen() {
               prev.center?.lat !== center!.lat || prev.center?.lng !== center!.lng
               ? { center: center!, radiusM }
               : {}
-            : !prev || prev.shape !== "POLYGON" || !samePoints(prev.corners, corners)
-              ? { polygon: corners }
+            : !prev || prev.shape !== "POLYGON" || !samePoints(prev.corners, shownCorners)
+              ? { polygon: shownCorners }
               : {};
         await updateGeofence(id, {
           name: trimmed,
@@ -284,7 +312,7 @@ export default function GeofenceNewScreen() {
           ...(address ? { address } : {}),
         });
       } else {
-        await createPolygonGeofence({ name: trimmed, polygon: corners, notifyOn, imeis: [...imeis], color });
+        await createPolygonGeofence({ name: trimmed, polygon: shownCorners, notifyOn, imeis: [...imeis], color });
       }
       router.back();
     } catch (e) {
@@ -296,8 +324,13 @@ export default function GeofenceNewScreen() {
 
   if (loadingZone) return <Loading />;
 
-  const hint =
-    shape === "CIRCLE"
+  const hint = alongRoad
+    ? corridor.busy
+      ? t("route.snapping")
+      : corridor.road
+        ? `${roadTaps.length} ${t("geo.points")} · ${fmtDistance(corridor.road.lengthM)}`
+        : t("geo.roadTap")
+    : shape === "CIRCLE"
       ? center
         ? `${t("geo.centerSet")} · ${t("geo.radius")} ${fmtDistance(radiusM)}`
         : t("geo.tapCenter")
@@ -313,6 +346,7 @@ export default function GeofenceNewScreen() {
           center={mapCenter}
           circle={circleOverlay}
           polygon={polygonOverlay}
+          route={roadLine}
           pins={pins}
           onMapPress={onMapPress}
         />
@@ -338,7 +372,8 @@ export default function GeofenceNewScreen() {
         <Text style={styles.label}>{t("geo.shape")}</Text>
         <View style={styles.chips}>
           <Chip label={t("geo.circle")} active={shape === "CIRCLE"} onPress={() => changeShape("CIRCLE")} />
-          <Chip label={t("geo.polygon")} active={shape === "POLYGON"} onPress={() => changeShape("POLYGON")} />
+          <Chip label={t("geo.polygon")} active={shape === "POLYGON" && !alongRoad} onPress={() => changeShape("POLYGON")} />
+          <Chip label={t("geo.road")} active={alongRoad} onPress={() => changeShape("POLYGON", true)} />
         </View>
 
         {shape === "CIRCLE" ? (
@@ -368,6 +403,26 @@ export default function GeofenceNewScreen() {
                 <Ionicons name="add" size={22} color={colors.text} />
               </Pressable>
             </View>
+          </>
+        ) : alongRoad ? (
+          <>
+            <Text style={styles.dim}>{t("geo.roadHint")}</Text>
+            <View style={styles.chips}>
+              <Chip label={t("route.undo")} active={false} onPress={() => setRoadTaps((prev) => prev.slice(0, -1))} />
+              <Chip label={t("route.clear")} active={false} onPress={() => setRoadTaps([])} />
+            </View>
+            <View style={styles.chips}>
+              <Chip label={t("route.vehicle")} active={roadMode === "VEHICLE"} onPress={() => setRoadMode("VEHICLE")} />
+              <Chip label={t("route.walk")} active={roadMode === "WALK"} onPress={() => setRoadMode("WALK")} />
+            </View>
+            <Text style={styles.label}>{t("geo.roadWidth")}</Text>
+            <View style={styles.chips}>
+              {ROAD_WIDTHS.map((w) => (
+                <Chip key={w} label={fmtDistance(w)} active={w === roadWidth} onPress={() => setRoadWidth(w)} />
+              ))}
+            </View>
+            {corridor.road && !corridor.road.roads ? <Text style={styles.warnText}>{t("route.straight")}</Text> : null}
+            {corridor.error ? <Text style={styles.error}>{corridor.error}</Text> : null}
           </>
         ) : (
           <View style={styles.chips}>

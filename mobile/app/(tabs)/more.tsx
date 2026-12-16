@@ -30,6 +30,8 @@ export default function MoreScreen() {
           onPress={() => router.push("/geofences")}
         />
         <View style={styles.divider} />
+        <MenuRow icon="call-outline" label={t("ws.title")} onPress={() => router.push("/sos-numbers")} />
+        <View style={styles.divider} />
         <MenuRow icon="time-outline" label={t("stays.title")} onPress={() => router.push("/stays")} />
         <View style={styles.divider} />
         <MenuRow icon="alarm-outline" label={t("arule.title")} onPress={() => router.push("/alarm-rules")} />

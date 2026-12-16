@@ -203,6 +203,7 @@ const STRINGS = {
   "act.streetView": { en: "Street view", bn: "স্ট্রিট ভিউ" },
   "act.command": { en: "Command", bn: "কমান্ড" },
   "act.settings": { en: "Tracker settings", bn: "ট্র্যাকার সেটিংস" },
+  "act.sos": { en: "SOS numbers", bn: "SOS নম্বর" },
   "act.share": { en: "Share", bn: "শেয়ার" },
   "act.details": { en: "Details", bn: "বিস্তারিত" },
   "act.edit": { en: "Edit", bn: "সম্পাদনা" },
@@ -393,6 +394,12 @@ const STRINGS = {
   "geo.shape": { en: "Shape", bn: "আকৃতি" },
   "geo.circle": { en: "Circle", bn: "বৃত্ত" },
   "geo.polygon": { en: "Polygon", bn: "বহুভুজ" },
+  "geo.road": { en: "Along a road", bn: "রাস্তা ধরে" },
+  "geo.roadWidth": { en: "Distance allowed on each side of the road", bn: "রাস্তার দুই পাশে কত দূর পর্যন্ত" },
+  "geo.roadClick": {
+    en: "Click where the road starts, a few points along it, and where it ends. The area follows the road.",
+    bn: "রাস্তার শুরুতে, মাঝের কয়েকটি জায়গায় ও শেষে ক্লিক করুন। এলাকাটি রাস্তা ধরে আঁকা হবে।",
+  },
   "geo.radius": { en: "Radius (m)", bn: "ব্যাসার্ধ (মি)" },
   "geo.notifyOn": { en: "Notify on", bn: "বিজ্ঞপ্তি" },
   "geo.notifyEnter": { en: "Enter", bn: "প্রবেশ" },
@@ -627,6 +634,10 @@ const STRINGS = {
   "ts.method.3": { en: "tells the app and calls the SOS numbers", bn: "অ্যাপে জানায় ও SOS নম্বরে কল করে" },
   "ts.methodNeedsNumbers": { en: "Texts and calls need at least one SOS number and balance on the tracker's SIM.", bn: "SMS ও কলের জন্য অন্তত একটি SOS নম্বর এবং ট্র্যাকারের সিমে ব্যালেন্স লাগবে।" },
 
+  "ts.numbersNotUsed": {
+    en: "These numbers will not be called or texted yet: under \"When the SOS button is pressed\" below, choose to text or call the SOS numbers.",
+    bn: "এই নম্বরগুলোতে এখনো কল বা SMS যাবে না: নিচের \"SOS বোতাম চাপলে\" অংশে SOS নম্বরে SMS বা কল বেছে নিন।",
+  },
   "ts.sec.emergency": { en: "Emergency (SOS)", bn: "জরুরি (SOS)" },
   "ts.sec.calls": { en: "Phone calls", bn: "ফোন কল" },
   "ts.sec.location": { en: "Location updates", bn: "লোকেশন আপডেট" },
@@ -809,6 +820,16 @@ const STRINGS = {
   "billing.status.CANCELLED": { en: "Cancelled", bn: "বাতিল" },
   "billing.autoRenew": { en: "Auto-renew", bn: "অটো-রিনিউ" },
   "billing.contactAdmin": { en: "Contact admin to renew", bn: "রিনিউ করতে অ্যাডমিনের সাথে যোগাযোগ করুন" },
+  "pay.title": { en: "Pay for your subscription", bn: "সাবস্ক্রিপশনের টাকা দিন" },
+  "pay.with": { en: "Pay with {method}", bn: "{method}-এ পেমেন্ট" },
+  "pay.message": {
+    en: "Hello! I want to pay my EyeOn subscription with {method}.",
+    bn: "হ্যালো! আমি {method}-এ EyeOn সাবস্ক্রিপশনের টাকা দিতে চাই।",
+  },
+  "pay.note": {
+    en: "This opens WhatsApp to EyeOn. We tell you the amount and the number to pay to, and renew your subscription once the payment arrives. Never share your PIN or OTP with anyone.",
+    bn: "বাটনে চাপলে EyeOn-এর WhatsApp খুলবে। কত টাকা, কোন নম্বরে পাঠাবেন আমরা জানিয়ে দেব; টাকা পৌঁছালে সাবস্ক্রিপশন নবায়ন হবে। আপনার PIN বা OTP কাউকে দেবেন না।",
+  },
   "billing.trialPlan": { en: "Trial", bn: "ট্রায়াল" },
 
   // ── Admin Billing ──────────────────────────────────────────────────

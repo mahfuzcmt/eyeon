@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { WebView, WebViewMessageEvent } from "react-native-webview";
 import { colors, radius, space, touch } from "@/theme";
@@ -34,12 +34,20 @@ export interface MapPoint {
   lat: number;
   lng: number;
   course?: number;
-  /**
-   * Playback: glide to this point in `ms` milliseconds along `path` ([lat, lng] pairs ending at
-   * this point) instead of jumping. Left out for a seek or a jump.
-   */
-  ms?: number;
-  path?: [number, number][];
+}
+
+/**
+ * Route playback. The page runs it by itself, frame by frame; the app only says play or pause,
+ * how fast and where to jump to, and hears back where the arrow is (`onPlayback`).
+ */
+export interface MapPlayer {
+  /** [lat, lng] of each recorded point, in time order. Keep the same array while the route is the same. */
+  points: [number, number][];
+  playing: boolean;
+  /** Metres of route per second. */
+  pace: number;
+  /** Jump to this distance (metres from the start); bump `nonce` to re-issue. */
+  seek: { d: number; nonce: number };
 }
 
 export interface MapCircle {
@@ -77,8 +85,10 @@ interface Props {
   photos?: Record<string, string>;
   /** Route polyline as [lng, lat] pairs (trip playback). */
   route?: [number, number][];
-  /** Animated marker position during playback. */
-  moving?: MapPoint | null;
+  /** Plays a route with an arrow travelling along it. */
+  player?: MapPlayer;
+  /** Where the playback arrow is, a few times a second while it plays; `ended` at the end of the route. */
+  onPlayback?: (d: number, ended: boolean) => void;
   /** Center command; bump `nonce` to re-issue the same center. */
   center?: { lat: number; lng: number; zoom?: number; nonce?: number } | null;
   /** This phone's own position ("Locate me"): a blue dot with its accuracy circle. null removes it. */
@@ -278,7 +288,7 @@ ${googleScripts}
   };
 
   // A WebView that was in the background can come back with a stale size: re-measure.
-  document.addEventListener('visibilitychange', function(){ landGlides(); endPlay(true); if(!document.hidden) map.invalidateSize(); });
+  document.addEventListener('visibilitychange', function(){ landGlides(); if(!document.hidden){ map.invalidateSize(); wakePlay(); } });
 
   const markers = {};       // imei -> L.Marker
   let moving = null;         // playback marker
@@ -406,53 +416,92 @@ ${googleScripts}
     if(el) el.style.transform = 'rotate('+(course||0)+'deg)';
   }
 
-  // Playback: the arrow travels along the recorded line between two steps of the player instead
-  // of jumping from point to point ("the playback is not smooth", 2026-11-28). The app sends the
-  // points of each step and how long the step lasts; the page moves the arrow frame by frame, at
-  // an even pace along that stretch, and turns it the short way round to the line's direction.
-  // Like the glide below, it must never be the only way the arrow arrives: a timer lands it when
-  // no frame comes, and so does hiding the page.
-  let play = null, playFrame = null, playTimer = null, playAngle = 0;
+  // Playback. The page itself moves the arrow along the recorded line, frame by frame, at an even
+  // pace in metres per second. Until 2026-12-16 the app sent a step every 300-600 ms and the page
+  // glided over it: each step arrived a little early or late, so the arrow stopped and started,
+  // and a stretch between two far-apart points was rushed through in one step.
+  let player = null, playAngle = 0;
+  const PLAY_UI_MS = 200;      // how often the app hears where the arrow is
+  const PLAY_FRAME_MAX = 100;  // a late frame carries on from where the arrow was, it does not leap
   function turnPlay(course){
     playAngle += ((course - playAngle) % 360 + 540) % 360 - 180;
     rotate(moving, playAngle);
   }
-  function endPlay(land){
-    if(playFrame){ cancelAnimationFrame(playFrame); playFrame = null; }
-    if(playTimer){ clearTimeout(playTimer); playTimer = null; }
-    if(land && play && moving) moving.setLatLng(play.pts[play.pts.length - 1]);
-    play = null;
-  }
-  function playStep(){
-    playFrame = null;
-    if(!play || !moving) return;
-    const f = Math.min(1, (performance.now() - play.start) / play.ms);
-    const d = f * play.total;
-    let i = 0;
-    while(i < play.cum.length - 2 && play.cum[i + 1] < d) i++;
-    const a = play.pts[i], b = play.pts[i + 1], len = play.cum[i + 1] - play.cum[i];
-    const k = len > 0 ? Math.min(1, (d - play.cum[i]) / len) : 1;
-    moving.setLatLng([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]);
-    if(len > 3) turnPlay(play.dir[i]);
-    if(f >= 1){ endPlay(false); return; }
-    playFrame = requestAnimationFrame(playStep);
-  }
-  function startPlay(path, ms){
-    const from = moving.getLatLng();
-    endPlay(false);
-    const pts = [[from.lat, from.lng]].concat(path), cum = [0], dir = [];
+  function setPlayer(pts){
+    stopPlay();
+    if(moving){ moving.remove(); moving = null; }
+    player = null;
+    if(!pts || !pts.length) return;
+    const cum = [0], dir = [];
     for(let i = 1; i < pts.length; i++){
-      const y = (pts[i][0] - pts[i-1][0]) * 111320;
-      const x = (pts[i][1] - pts[i-1][1]) * 111320 * Math.cos(pts[i][0] * Math.PI / 180);
+      // 111195 m per degree: the same Earth radius the app measures the route with.
+      const y = (pts[i][0] - pts[i-1][0]) * 111195;
+      const x = (pts[i][1] - pts[i-1][1]) * 111195 * Math.cos(pts[i][0] * Math.PI / 180);
       cum.push(cum[i-1] + Math.sqrt(x*x + y*y));
       dir.push((Math.atan2(x, y) * 180 / Math.PI + 360) % 360);
     }
-    const total = cum[cum.length - 1];
-    if(total < 0.5){ moving.setLatLng(pts[pts.length - 1]); return; }
-    play = { pts: pts, cum: cum, dir: dir, total: total, start: performance.now(), ms: ms };
-    playFrame = requestAnimationFrame(playStep);
-    playTimer = setTimeout(function(){ playTimer = null; if(play) endPlay(true); }, ms + 500);
+    player = {pts:pts, cum:cum, dir:dir, total:cum[cum.length-1], d:0, i:0, shown:-1, pace:0, on:false, frame:null, last:0, told:0, panned:0};
+    playAngle = dir.length ? dir[0] : 0;
+    moving = L.marker(pts[0], {icon: arrowIcon('#fff', playAngle), interactive:false, zIndexOffset:1000}).addTo(map);
+    placePlay();
   }
+  function placePlay(){
+    const p = player;
+    if(!p || !moving || p.pts.length < 2) return;
+    if(p.cum[p.i] > p.d) p.i = 0;
+    while(p.i < p.pts.length - 2 && p.cum[p.i + 1] <= p.d) p.i++;
+    const a = p.pts[p.i], b = p.pts[p.i + 1], len = p.cum[p.i + 1] - p.cum[p.i];
+    const k = len > 0 ? Math.min(1, (p.d - p.cum[p.i]) / len) : 1;
+    const at = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+    if(!playZooming) moving.setLatLng(at);
+    if(p.shown !== p.i){ p.shown = p.i; turnPlay(p.dir[p.i]); }
+    return at;
+  }
+  function playFrame(now){
+    const p = player;
+    if(!p || !p.on) return;
+    p.frame = null;
+    const dt = Math.min(PLAY_FRAME_MAX, Math.max(0, now - p.last));
+    p.last = now;
+    p.d = Math.min(p.total, p.d + p.pace * dt / 1000);
+    const at = placePlay();
+    // Follow: pan only once the arrow nears the edge, and let one pan finish before the next.
+    if(at && !playZooming && now - p.panned > 600){
+      const size = map.getSize(), q = map.latLngToContainerPoint(at);
+      if(q.x < size.x * 0.2 || q.x > size.x * 0.8 || q.y < size.y * 0.2 || q.y > size.y * 0.8){
+        p.panned = now;
+        map.panTo(at, {animate:true, duration:0.6, easeLinearity:0.5});
+      }
+    }
+    const ended = p.d >= p.total;
+    if(ended || now - p.told >= PLAY_UI_MS){ p.told = now; post({type:'play', d:p.d, ended:ended}); }
+    if(ended){ p.on = false; return; }
+    p.frame = requestAnimationFrame(playFrame);
+  }
+  function stopPlay(){
+    if(!player) return;
+    player.on = false;
+    if(player.frame){ cancelAnimationFrame(player.frame); player.frame = null; }
+  }
+  function startPlay(pace){
+    if(!player || player.total <= 0) return;
+    player.pace = pace;
+    if(player.on) return;
+    player.on = true;
+    player.last = performance.now();
+    player.frame = requestAnimationFrame(playFrame);
+  }
+  // A frame asked for before the app was minimized may never come (Android pauses the page), so
+  // playback asks again when the page is shown and on the foreground ping.
+  function wakePlay(){
+    if(!player || !player.on) return;
+    if(player.frame) cancelAnimationFrame(player.frame);
+    player.last = performance.now();
+    player.frame = requestAnimationFrame(playFrame);
+  }
+  let playZooming = false;
+  map.on('zoomstart', function(){ playZooming = true; });
+  map.on('zoomend', function(){ playZooming = false; placePlay(); });
 
   // A person's marker glides to its new position instead of jumping. The glide is kept short
   // (at most 2.5 s): gliding over a whole reporting interval, as the web map does, left the
@@ -635,18 +684,9 @@ ${googleScripts}
         html:'<div style="width:26px;height:26px;border-radius:13px;background:${colors.brand};color:#fff;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font:600 13px/1 sans-serif">'+(i+1)+'</div>',
         iconSize:[26,26], iconAnchor:[13,13]})}).addTo(map));
     },
-    setMoving(pt){
-      if(!pt){ endPlay(false); if(moving){moving.remove(); moving=null;} return; }
-      if(!moving){
-        const at = (pt.ms && pt.path && pt.path.length) ? pt.path[0] : [pt.lat,pt.lng];
-        playAngle = pt.course || 0;
-        moving = L.marker(at, {icon: arrowIcon('#fff', playAngle, ''), interactive:false}).addTo(map);
-      }
-      if(pt.ms && pt.path && pt.path.length && !document.hidden){ startPlay(pt.path, pt.ms); return; }
-      endPlay(false);
-      moving.setLatLng([pt.lat,pt.lng]);
-      turnPlay(pt.course || 0);
-    },
+    setPlayer(pts){ setPlayer(pts); },
+    playerSeek(d){ if(player){ player.d = Math.min(player.total, Math.max(0, d)); placePlay(); } },
+    playerRun(on, pace){ if(on) startPlay(pace); else stopPlay(); },
     setCircle(c){
       if(!c){ if(circle){circle.remove(); circle=null;} return; }
       const col = c.color || '${colors.brand}';
@@ -733,7 +773,7 @@ ${googleScripts}
       layoutRouteArrows();
     },
     // Liveness check after the app comes back to the foreground (see WebMap below).
-    ping(){ landGlides(); map.invalidateSize(); post({type:'pong'}); },
+    ping(){ landGlides(); map.invalidateSize(); wakePlay(); post({type:'pong'}); },
     center(lat,lng,zoom){ map.flyTo([lat,lng], zoom||17, {duration:0.8}); },
     // Keep a followed person in view without touching the zoom: pan only once they leave the
     // middle 60 % of the map (the web's Follow rule), so the map does not twitch on every report.
@@ -807,7 +847,8 @@ export default function WebMap({
   vehicles,
   photos,
   route,
-  moving,
+  player,
+  onPlayback,
   center,
   me,
   follow,
@@ -834,6 +875,9 @@ export default function WebMap({
   const { locale, t } = useI18n();
   const googleKey = org?.googleMapsApiKey?.trim() || GOOGLE_MAPS_API_KEY;
   const mapLanguage: "en" | "bn" = locale === "bn" ? "bn" : "en";
+
+  // Built once per key and language: the page is large and playback re-renders several times a second.
+  const source = useMemo(() => ({ html: buildHtml(googleKey, mapLanguage), baseUrl: MAP_REFERRER }), [googleKey, mapLanguage]);
 
   const ref = useRef<WebView>(null);
   /** Bumped to throw the WebView away and build a new one (its page died in the background). */
@@ -951,9 +995,20 @@ export default function WebMap({
     if (routePieces) run("pieces", `window.MLMap.setPieces(${JSON.stringify(routePieces)})`);
   }, [routePieces, run]);
 
+  // Order matters, also for the replay after a reload of the page: route, position, play / pause.
+  const playerPoints = player?.points;
+  const playerSeek = player?.seek;
+  const playerPlaying = player?.playing ?? false;
+  const playerPace = player?.pace ?? 0;
   useEffect(() => {
-    run("moving", `window.MLMap.setMoving(${JSON.stringify(moving ?? null)})`);
-  }, [moving, run]);
+    if (playerPoints) run("player", `window.MLMap.setPlayer(${JSON.stringify(playerPoints)})`);
+  }, [playerPoints, run]);
+  useEffect(() => {
+    if (playerSeek) run("playerAt", `window.MLMap.playerSeek(${playerSeek.d})`);
+  }, [playerPoints, playerSeek, run]);
+  useEffect(() => {
+    if (playerPoints) run("playerRun", `window.MLMap.playerRun(${playerPlaying},${playerPace})`);
+  }, [playerPoints, playerSeek, playerPlaying, playerPace, run]);
 
   useEffect(() => {
     if (center) run("center", `window.MLMap.center(${center.lat},${center.lng},${center.zoom ?? 17})`);
@@ -1017,6 +1072,8 @@ export default function WebMap({
           lng?: number;
           google?: boolean;
           available?: boolean;
+          d?: number;
+          ended?: boolean;
         };
         if (msg.type === "ready") {
           // Also after a reload of the page: draw everything again.
@@ -1035,6 +1092,10 @@ export default function WebMap({
         } else if (msg.type === "pong") {
           if (pingTimer.current) clearTimeout(pingTimer.current);
           pingTimer.current = null;
+        } else if (msg.type === "play" && msg.d != null) {
+          // A page rebuilt during playback carries on from here (same key, so the order is kept).
+          state.current.set("playerAt", `window.MLMap.playerSeek(${msg.d})`);
+          onPlayback?.(msg.d, msg.ended === true);
         } else if (msg.type === "traffic") {
           onTrafficAvailable?.(msg.available === true);
         } else if (msg.type === "select" && msg.imei) onSelect?.(msg.imei);
@@ -1046,7 +1107,7 @@ export default function WebMap({
         /* ignore */
       }
     },
-    [inject, onSelect, onZonePress, onMapPress, onTrafficAvailable, onGoogleAvailable, markLoadFailed, pageFailed],
+    [inject, onPlayback, onSelect, onZonePress, onMapPress, onTrafficAvailable, onGoogleAvailable, markLoadFailed, pageFailed],
   );
 
   return (
@@ -1056,7 +1117,7 @@ export default function WebMap({
         ref={ref}
         style={styles.fill}
         originWhitelist={["*"]}
-        source={{ html: buildHtml(googleKey, mapLanguage), baseUrl: MAP_REFERRER }}
+        source={source}
         onMessage={onMessage}
         onLoadStart={() => {
           ready.current = false;

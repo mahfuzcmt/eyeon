@@ -30,7 +30,7 @@ const MAX_RETRIES = 3;
 
 /**
  * Home (owner, 2026-11-02/03): what a carer sets up, nothing else. A grid of tiles in the style of
- * the old status cards - trusted places, geofences, arrival / leaving times, stays - and below
+ * the old status cards - trusted places, geofences, arrival / leaving times, stays, SOS numbers - and below
  * them the sponsor ads slider (SponsorSlider). The status counts, alarm and distance
  * cards and today's arrivals were removed.
  */
@@ -193,6 +193,13 @@ export default function HomeScreen() {
               iconColor={colors.brand}
               label={t("stays.title")}
               onPress={() => router.push("/stays")}
+            />
+            <Tile
+              icon="call"
+              tint={colors.danger}
+              iconColor={colors.onBrand}
+              label={t("ws.title")}
+              onPress={() => router.push("/sos-numbers")}
             />
           </View>
 

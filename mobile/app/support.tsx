@@ -1,20 +1,9 @@
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { CONTACT, whatsappLink } from "@/contact";
 import { useI18n } from "@/i18n";
 import { colors, radius, space } from "@/theme";
-
-/**
- * Support / contact us (owner, 2026-11-05). The same details as the website's Contact page
- * (frontend/src/components/landing/shared.tsx CONTACT): the contact number the owner gave
- * (01408-500100 since 2026-12-04), for calls and WhatsApp. Keep the two in sync; add an email or address only when the
- * owner supplies a real one.
- */
-export const CONTACT = {
-  phoneDisplay: "01408-500100",
-  phoneTel: "+8801408500100",
-  whatsappNumber: "8801408500100",
-};
 
 const WEBSITE = "https://eyeoniot.com/contact";
 
@@ -22,9 +11,10 @@ function open(url: string) {
   void Linking.openURL(url).catch(() => {});
 }
 
+/** Support / contact us (owner, 2026-11-05): the same details as the website's Contact page. */
 export default function SupportScreen() {
   const { t } = useI18n();
-  const whatsapp = `https://wa.me/${CONTACT.whatsappNumber}?text=${encodeURIComponent(t("support.whatsappMessage"))}`;
+  const whatsapp = whatsappLink(t("support.whatsappMessage"));
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
