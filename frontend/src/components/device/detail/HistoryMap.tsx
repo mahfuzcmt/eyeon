@@ -1,19 +1,19 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { DEFAULT_ZOOM, DHAKA_CENTER, createBaseLayer, expandBounds } from "@/lib/leaflet";
+import { createPlaybackMarker, type PlaybackMarker } from "@/components/map/playbackMarker";
 import type { LocationView } from "@/types/domain";
 
-/** Route polyline + start/end dots + an animated marker at `movingIndex`. */
-export function HistoryMap({ points, movingIndex }: { points: LocationView[]; movingIndex: number }) {
+/** Route polyline + start/end dots + the playback arrow, which the player moves through `markerRef`. */
+export function HistoryMap({ points, markerRef }: { points: LocationView[]; markerRef: MutableRefObject<PlaybackMarker | null> }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const routeRef = useRef<L.Polyline | null>(null);
   const startRef = useRef<L.Marker | null>(null);
   const endRef = useRef<L.Marker | null>(null);
-  const movingRef = useRef<L.Marker | null>(null);
 
   useEffect(() => {
     if (mapRef.current || !containerRef.current) return;
@@ -23,15 +23,18 @@ export function HistoryMap({ points, movingIndex }: { points: LocationView[]; mo
     });
     map.zoomControl.setPosition("bottomright");
     mapRef.current = map;
+    markerRef.current = createPlaybackMarker(map);
     const ro = new ResizeObserver(() => map.invalidateSize());
     ro.observe(containerRef.current);
     setTimeout(() => map.invalidateSize(), 100);
     return () => {
       ro.disconnect();
+      markerRef.current?.remove();
+      markerRef.current = null;
       map.remove();
       mapRef.current = null;
     };
-  }, []);
+  }, [markerRef]);
 
   // Redraw route when points change.
   useEffect(() => {
@@ -40,8 +43,6 @@ export function HistoryMap({ points, movingIndex }: { points: LocationView[]; mo
     routeRef.current?.remove();
     startRef.current?.remove();
     endRef.current?.remove();
-    movingRef.current?.remove();
-    movingRef.current = null;
 
     if (points.length === 0) return;
     const coords = points.map((p) => [p.latitude, p.longitude] as [number, number]);
@@ -60,22 +61,6 @@ export function HistoryMap({ points, movingIndex }: { points: LocationView[]; mo
     const bounds = expandBounds(coords, 0.01);
     if (bounds) map.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
   }, [points]);
-
-  // Move the playback marker.
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || points.length === 0) return;
-    const p = points[Math.max(0, Math.min(points.length - 1, movingIndex))];
-    if (!p) return;
-    const icon = L.divIcon({
-      html: '<div style="width:18px;height:18px;border-radius:50%;background:#E8900A;border:3px solid #fff;box-shadow:0 0 8px rgba(232,144,10,.7)"></div>',
-      className: "",
-      iconSize: [18, 18],
-      iconAnchor: [9, 9],
-    });
-    if (movingRef.current) movingRef.current.setLatLng([p.latitude, p.longitude]);
-    else movingRef.current = L.marker([p.latitude, p.longitude], { icon, interactive: false }).addTo(map);
-  }, [movingIndex, points]);
 
   return <div ref={containerRef} className="absolute inset-0" />;
 }

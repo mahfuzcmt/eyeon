@@ -216,6 +216,14 @@ export function TrackerSettingsPanel({ device, onClose }: Props) {
     return value(key).enabled === true && num(value(key).method, 0) > 0 && filled === 0;
   };
 
+  /** Numbers are set but the SOS button only tells the app (the factory setting): nobody gets called. */
+  const numbersNotUsed = (): boolean => {
+    if ((items.get("SOS_ALARM")?.status ?? "UNKNOWN") === "UNKNOWN" && !drafts.SOS_ALARM) return false;
+    const numbers = value("SOS_NUMBERS").numbers;
+    if (!Array.isArray(numbers) || !numbers.some((n) => String(n).trim() !== "")) return false;
+    return value("SOS_ALARM").enabled !== true || num(value("SOS_ALARM").method, 0) === 0;
+  };
+
   const card = (key: TrackerSettingKey, title: string, children: ReactNode, hint?: string) => {
     const item = items.get(key);
     const status: TrackerSettingStatus = item?.status ?? "UNKNOWN";
@@ -379,6 +387,11 @@ export function TrackerSettingsPanel({ device, onClose }: Props) {
               "SOS_NUMBERS",
               t("ts.SOS_NUMBERS"),
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {numbersNotUsed() && (
+                  <div className="sm:col-span-2">
+                    <Warning>{t("ts.numbersNotUsed")}</Warning>
+                  </div>
+                )}
                 {sosNumbers.map((n, i) => (
                   <input
                     key={i}

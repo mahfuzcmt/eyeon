@@ -106,6 +106,31 @@ public class PlaceRouteRepository {
         }
     }
 
+    /**
+     * The area within {@code widthM} metres of a line, as one ring without its closing point: a
+     * geofence that follows a road. Holes are dropped (a geofence is a single ring), so a line that
+     * closes on itself covers the block inside it too.
+     */
+    public List<Pt> corridor(List<Pt> path, int widthM) {
+        StringBuilder wkt = new StringBuilder("LINESTRING(");
+        for (int i = 0; i < path.size(); i++) {
+            if (i > 0) wkt.append(',');
+            wkt.append(path.get(i).lng()).append(' ').append(path.get(i).lat());
+        }
+        wkt.append(')');
+        // 0.00002 degrees is about 2 m: far below the narrowest road, and it keeps the ring small.
+        List<Pt> ring = jdbc.query("""
+                SELECT ST_Y(d.geom) AS lat, ST_X(d.geom) AS lng
+                  FROM ST_DumpPoints(ST_ExteriorRing(ST_SimplifyPreserveTopology(
+                         ST_Buffer(ST_SetSRID(ST_GeomFromText(:wkt), 4326)::geography, :width)::geometry,
+                         0.00002))) AS d
+                 ORDER BY d.path[1]
+                """, new MapSqlParameterSource("wkt", wkt.toString()).addValue("width", widthM),
+                (rs, rn) -> new Pt(rs.getDouble("lat"), rs.getDouble("lng")));
+        boolean closed = ring.size() > 1 && ring.get(0).equals(ring.get(ring.size() - 1));
+        return closed ? new ArrayList<>(ring.subList(0, ring.size() - 1)) : ring;
+    }
+
     private static List<Integer> ints(Array a) throws SQLException {
         if (a == null) return null;
         List<Integer> out = new ArrayList<>();

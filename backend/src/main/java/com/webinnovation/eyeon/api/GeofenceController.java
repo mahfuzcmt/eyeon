@@ -278,6 +278,15 @@ public class GeofenceController {
                 com.webinnovation.eyeon.dto.GeofenceDtos.latLngs(s.path()), Math.round(s.lengthM()), s.roads());
     }
 
+    /** The area along a road line, for a boundary that follows a road. Nothing is stored. */
+    @PostMapping("/routes/corridor")
+    public com.webinnovation.eyeon.dto.GeofenceDtos.CorridorView corridor(
+            @RequestBody com.webinnovation.eyeon.dto.GeofenceDtos.CorridorRequest req) {
+        TenantContext.requireOrgId();
+        return new com.webinnovation.eyeon.dto.GeofenceDtos.CorridorView(com.webinnovation.eyeon.dto.GeofenceDtos.latLngs(
+                routes.corridor(com.webinnovation.eyeon.dto.GeofenceDtos.pts(req.path()), req.widthM())));
+    }
+
     @DeleteMapping("/{id}/schedules/{scheduleId}")
     public ResponseEntity<Void> deleteSchedule(@PathVariable UUID id, @PathVariable UUID scheduleId) {
         UUID orgId = TenantContext.requireOrgId();

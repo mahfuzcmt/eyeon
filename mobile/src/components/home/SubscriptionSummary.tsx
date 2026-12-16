@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { listDevices, listMySubscriptions } from "@/api/endpoints";
+import { PaymentMethods } from "@/components/PaymentMethods";
 import { useI18n } from "@/i18n";
 import { colors, radius, space } from "@/theme";
 import type { DeviceView, SubscriptionView } from "@/types";
@@ -34,7 +35,7 @@ const TONE: Record<Health, string> = {
  * Subscription overview at the foot of Home (owner, 2026-11-04): overall health, counts, the next
  * renewal, the monthly total and one row per person, with "View details" opening Settings ->
  * Subscription. Lists only the caller's own children's subscriptions (the server filters them,
- * BillingController). Read-only: there is no in-app payment yet.
+ * BillingController). The bKash / Nagad buttons open WhatsApp: there is no in-app payment yet.
  */
 export function SubscriptionSummary({ refreshKey }: { refreshKey: number }) {
   const { t, locale } = useI18n();
@@ -251,9 +252,7 @@ export function SubscriptionSummary({ refreshKey }: { refreshKey: number }) {
           );
         })}
 
-        {counts.EXPIRED > 0 || counts.SOON > 0 ? (
-          <Text style={styles.hint}>{t("homes.renewHint")}</Text>
-        ) : null}
+        <PaymentMethods subscriptions={rows.map((r) => r.s)} />
 
         <Pressable
           onPress={() => router.push("/settings/billing")}
@@ -397,7 +396,6 @@ const styles = StyleSheet.create({
   },
   fill: { height: "100%", borderRadius: 3 },
   personSub: { color: colors.textDim, fontSize: 13 },
-  hint: { color: colors.textDim, fontSize: 13 },
   details: {
     flexDirection: "row",
     alignItems: "center",

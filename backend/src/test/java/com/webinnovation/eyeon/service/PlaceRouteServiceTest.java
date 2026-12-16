@@ -322,6 +322,22 @@ class PlaceRouteServiceTest {
     }
 
     @Test
+    void corridorPassesTheRoadAndWidthOn() {
+        List<Pt> ring = List.of(new Pt(23.745, 90.37), new Pt(23.747, 90.37), new Pt(23.747, 90.381));
+        when(repo.corridor(PATH, 150)).thenReturn(ring);
+        assertThat(service.corridor(PATH, 150)).isEqualTo(ring);
+    }
+
+    @Test
+    void corridorRejectsAPointlikeRoadAndABadWidth() {
+        Pt p = PATH.get(0);
+        assertThatThrownBy(() -> service.corridor(List.of(p, p), 100)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.corridor(PATH, 10)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.corridor(PATH, 5000)).isInstanceOf(IllegalArgumentException.class);
+        verify(repo, never()).corridor(any(), org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
     void snapRejectsTooFewPoints() {
         assertThatThrownBy(() -> service.snap(List.of(new Pt(23.7, 90.4)), "VEHICLE"))
                 .isInstanceOf(IllegalArgumentException.class);

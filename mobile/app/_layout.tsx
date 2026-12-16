@@ -55,6 +55,15 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen
+            name="sos-numbers"
+            options={{
+              headerShown: true,
+              headerTitle: "",
+              headerStyle: { backgroundColor: colors.header },
+              headerTintColor: colors.onHeader,
+            }}
+          />
+          <Stack.Screen
             name="watch-sos"
             options={{
               headerShown: true,

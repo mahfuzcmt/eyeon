@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, type ReactNode } from "react";
 import { motion, useInView } from "framer-motion";
+import { CONTACT, whatsappLink } from "@/lib/contact";
 import { useLanguage } from "./LanguageContext";
 
 /* ── Contact ────────────────────────────────────────────────────
@@ -10,16 +11,7 @@ import { useLanguage } from "./LanguageContext";
  * (01408-500100 since 2026-12-04). Do not add an email, office address or opening hours here
  * until the business owner supplies real ones.
  */
-export const CONTACT = {
-  phoneDisplay: "01408-500100",
-  phoneTel: "+8801408500100",
-  whatsappNumber: "8801408500100",
-};
-
-export function whatsappLink(text?: string): string {
-  const base = `https://wa.me/${CONTACT.whatsappNumber}`;
-  return text ? `${base}?text=${encodeURIComponent(text)}` : base;
-}
+export { CONTACT, whatsappLink };
 
 /* ── Social media ───────────────────────────────────────────────
  * The owner's own pages (given 2026-12-08). Add another network only when the

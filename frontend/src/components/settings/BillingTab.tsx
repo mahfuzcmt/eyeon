@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocale } from "@/lib/i18n";
+import { PaymentMethods } from "@/components/settings/PaymentMethods";
 import { useSubscriptions } from "@/hooks/useSubscriptions";
 import type { SubscriptionView } from "@/types/domain";
 
@@ -28,13 +29,18 @@ export function BillingTab() {
 
   if (!subscriptions.length) {
     return (
-      <div className="text-[15px] text-ink-400">{t("billing.noSubscriptions")}</div>
+      <div className="space-y-4">
+        <div className="text-[15px] text-ink-500">{t("billing.noSubscriptions")}</div>
+        <PaymentMethods subscriptions={subscriptions} />
+      </div>
     );
   }
 
   return (
     <div className="space-y-4">
       <h2 className="font-display text-lg font-semibold text-ink-900">{t("billing.title")}</h2>
+
+      <PaymentMethods subscriptions={subscriptions} />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {subscriptions.map((sub) => (

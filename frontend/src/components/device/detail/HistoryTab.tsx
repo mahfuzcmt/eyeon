@@ -6,11 +6,14 @@ import { useActivity } from "@/hooks/useActivity";
 import { useDeviceHistory } from "@/hooks/useDeviceHistory";
 import { useLocale, type Locale, type StringKey } from "@/lib/i18n";
 import { formatDurationS, formatNumber, formatTimeOfDay } from "@/lib/format";
+import { buildTrack, distanceAtTime, positionAt } from "@/lib/playback";
+import { usePlayback } from "@/hooks/usePlayback";
+import type { PlaybackMarker } from "@/components/map/playbackMarker";
 import { HistoryMap } from "./HistoryMap";
 import type { DetailRange } from "./types";
 import type { AlarmView } from "@/types/domain";
 
-const SPEEDS = [1, 2, 4] as const;
+const SPEEDS = [1, 2, 4, 8] as const;
 /** The events that tell the story of a day: where they arrived, where they left, and anything urgent. */
 const TIMELINE_TYPES = new Set(["PLACE_ARRIVED", "PLACE_LEFT", "GEOFENCE_EXIT", "GEOFENCE_ENTER", "SOS"]);
 
@@ -25,15 +28,10 @@ export default function HistoryTab({ imei, range }: { imei: string; range: Detai
   const [events, setEvents] = useState<AlarmView[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [idx, setIdx] = useState(0);
-  const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
 
-  // Reset playback when the range changes.
   useEffect(() => {
     setSelectedId(null);
-    setPlaying(false);
-    setIdx(0);
   }, [range.from, range.to]);
 
   useEffect(() => {
@@ -62,70 +60,41 @@ export default function HistoryTab({ imei, range }: { imei: string; range: Detai
   }, [imei, range.from, range.to]);
 
   const { history } = useDeviceHistory({ imei, from: range.from, to: range.to, limit: 5000 });
-  const points = useMemo(
-    () => [...history].filter((p) => p.valid).sort((a, b) => new Date(a.ts).getTime() - new Date(b.ts).getTime()),
-    [history],
+  const track = useMemo(() => buildTrack(history), [history]);
+  const points = track.points;
+  const markerRef = useRef<PlaybackMarker | null>(null);
+  const { distance, playing, seek, toggle } = usePlayback(track, speed, (pos, moving) =>
+    markerRef.current?.place(pos, moving),
   );
 
-  const stride = useMemo(() => Math.max(1, Math.floor(points.length / 200)), [points.length]);
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
-  useEffect(() => {
-    if (timer.current) clearInterval(timer.current);
-    if (!playing || points.length === 0) return;
-    timer.current = setInterval(() => {
-      setIdx((p) => {
-        const next = p + stride;
-        if (next >= points.length - 1) {
-          setPlaying(false);
-          return points.length - 1;
-        }
-        return next;
-      });
-    }, 500 / speed);
-    return () => {
-      if (timer.current) clearInterval(timer.current);
-    };
-  }, [playing, speed, points.length, stride]);
-
   const totalKm = activity.distanceM / 1000;
-  const curTs = points[idx]?.ts;
+  const curTs = points[positionAt(track, distance)?.index ?? 0]?.ts;
 
   /** Move the playback marker to the point closest in time to a timeline event. */
   const jumpTo = (ev: AlarmView) => {
     setSelectedId(ev.id);
-    setPlaying(false);
-    if (points.length === 0) return;
-    const target = new Date(ev.ts).getTime();
-    let best = 0;
-    let bestGap = Infinity;
-    points.forEach((p, i) => {
-      const gap = Math.abs(new Date(p.ts).getTime() - target);
-      if (gap < bestGap) {
-        bestGap = gap;
-        best = i;
-      }
-    });
-    setIdx(best);
+    seek(distanceAtTime(track, new Date(ev.ts).getTime()));
   };
 
   return (
     <div className="flex h-full min-h-0 flex-col md:flex-row">
       {/* Map + playback */}
       <div className="relative min-h-[280px] flex-1">
-        <HistoryMap points={points} movingIndex={idx} />
+        <HistoryMap points={points} markerRef={markerRef} />
         {points.length > 0 && (
           <>
             <div className="pointer-events-none absolute left-3 top-3 z-[1000] rounded-md border border-surface-300 bg-white/95 px-3 py-1.5 shadow-menu">
               <span className="text-xl font-bold leading-none text-ink-900">{fmtTime(curTs, locale)}</span>
             </div>
             <div className="absolute inset-x-3 bottom-3 z-[1000] flex items-center gap-2 rounded-md border border-surface-300 bg-white/95 px-3 py-2 shadow-menu">
-              <button type="button" className="btn-icon" aria-label={t("hist.restart")} onClick={() => setIdx(0)}>⏮</button>
-              <button type="button" className="btn-primary" aria-label={t(playing ? "hist.pause" : "hist.play")} onClick={() => setPlaying((p) => !p)}>
+              <button type="button" className="btn-icon" aria-label={t("hist.restart")} onClick={() => seek(0)}>⏮</button>
+              <button type="button" className="btn-primary" aria-label={t(playing ? "hist.pause" : "hist.play")} onClick={toggle}>
                 {playing ? "❚❚" : "▶"}
               </button>
               <input
-                type="range" min={0} max={Math.max(0, points.length - 1)} value={idx}
-                onChange={(e) => { setPlaying(false); setIdx(Number(e.target.value)); }}
+                type="range" min={0} max={1000} value={track.total > 0 ? Math.round((distance / track.total) * 1000) : 0}
+                onChange={(e) => seek((Number(e.target.value) / 1000) * track.total)}
+                aria-label={t("act.playback")}
                 className="flex-1 accent-brand-500"
               />
               <button type="button" className="btn-secondary"
