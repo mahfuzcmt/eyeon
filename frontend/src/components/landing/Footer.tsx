@@ -4,7 +4,7 @@ import Link from "next/link";
 import { EyeOnLogo } from "@/components/brand/EyeOnLogo";
 import { StoreBadgeArt } from "@/components/brand/StoreBadges";
 import { useLanguage } from "./LanguageContext";
-import { CONTACT, Icon, ICONS, SocialLinks, WhatsAppIcon, whatsappLink } from "./shared";
+import { ADDRESS_MAP_LINK, CONTACT, Icon, ICONS, SocialLinks, WhatsAppIcon, whatsappLink } from "./shared";
 
 const NAV_LINKS = [
   { key: "nav.home", href: "/" },
@@ -17,8 +17,8 @@ const NAV_LINKS = [
 ];
 
 /*
- * Deliberately absent until the business owner supplies real ones: office address,
- * email, payment-method badges and certifications. Social media: Facebook and
+ * Deliberately absent until the business owner supplies real ones: email,
+ * payment-method badges and certifications. Social media: Facebook and
  * YouTube only (SOCIAL in shared.tsx).
  */
 export function Footer() {
@@ -77,9 +77,27 @@ export function Footer() {
                 </a>
               </li>
               <li>
+                <a href={`tel:${CONTACT.phone2Tel}`} className={`${linkClass} gap-2 font-semibold`}>
+                  <Icon path={ICONS.phone} className="h-4 w-4 text-sun-300" />
+                  {CONTACT.phone2Display}
+                </a>
+              </li>
+              <li>
                 <a href={whatsappLink(t("whatsapp.message"))} target="_blank" rel="noopener noreferrer" className={`${linkClass} gap-2`}>
                   <WhatsAppIcon className="h-4 w-4 text-sun-300" />
                   WhatsApp
+                </a>
+              </li>
+              <li>
+                <a
+                  href={ADDRESS_MAP_LINK}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`${t("contact.addressLabel")}: ${CONTACT.address}`}
+                  className="flex items-start gap-2 py-2 leading-relaxed text-brand-100 transition-colors hover:text-sun-300 sm:py-0"
+                >
+                  <Icon path={ICONS.pin} className="mt-1 h-4 w-4 shrink-0 text-sun-300" />
+                  <span>{CONTACT.address}</span>
                 </a>
               </li>
               <li className="flex min-h-[44px] items-center gap-2 text-brand-100 sm:min-h-0">

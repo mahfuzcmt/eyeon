@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
 import { useLanguage } from "../LanguageContext";
-import { AnimatedSection, CONTACT, Icon, ICONS, PageHero, SocialLinks, WhatsAppIcon, fadeInUp, whatsappLink } from "../shared";
+import { ADDRESS_MAP_LINK, AnimatedSection, CONTACT, Icon, ICONS, PageHero, SocialLinks, WhatsAppIcon, fadeInUp, whatsappLink } from "../shared";
 
 type Role = "parent" | "school" | "coaching" | "other";
 const ROLES: Role[] = ["parent", "school", "coaching", "other"];
@@ -15,8 +15,8 @@ const labelClass = "mb-1.5 block text-sm font-medium text-ink-700";
 /*
  * There is no enquiry endpoint on the backend, so the form does not pretend to
  * submit anywhere: it opens WhatsApp with the message pre-filled, addressed to the
- * pre-order number. Office address, email, map and opening hours are deliberately
- * absent until the business owner supplies real ones.
+ * pre-order number. Email and opening hours are deliberately absent until the
+ * business owner supplies real ones.
  */
 export function ContactPage() {
   const { t } = useLanguage();
@@ -55,19 +55,23 @@ export function ContactPage() {
                 <p className="mt-4 text-lg text-ink-500">{t("contact.letsTalkDesc")}</p>
 
                 <div className="mt-10 space-y-5">
-                  <a
-                    href={`tel:${CONTACT.phoneTel}`}
-                    className="flex items-start gap-4 rounded-2xl border border-surface-300 bg-surface-50 p-5 transition-all hover:border-brand-200 hover:shadow-md"
-                  >
+                  <div className="flex items-start gap-4 rounded-2xl border border-surface-300 bg-surface-50 p-5">
                     <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sun-400 text-ink-900">
                       <Icon path={ICONS.phone} className="h-6 w-6" />
                     </div>
                     <div>
                       <div className="text-sm font-semibold uppercase tracking-wider text-ink-500">{t("contact.phoneLabel")}</div>
-                      <div className="mt-1 font-display text-2xl font-bold text-ink-900">{CONTACT.phoneDisplay}</div>
-                      <div className="mt-1 text-sm text-ink-500">{t("contact.phoneNote")}</div>
+                      <div className="mt-1 flex flex-col">
+                        <a href={`tel:${CONTACT.phoneTel}`} className="inline-flex min-h-[44px] items-center font-display text-2xl font-bold text-ink-900 underline-offset-4 hover:text-brand-600 hover:underline">
+                          {CONTACT.phoneDisplay}
+                        </a>
+                        <a href={`tel:${CONTACT.phone2Tel}`} className="inline-flex min-h-[44px] items-center font-display text-2xl font-bold text-ink-900 underline-offset-4 hover:text-brand-600 hover:underline">
+                          {CONTACT.phone2Display}
+                        </a>
+                      </div>
+                      <div className="text-sm text-ink-500">{t("contact.phoneNote")}</div>
                     </div>
-                  </a>
+                  </div>
 
                   <a
                     href={whatsappLink(t("whatsapp.message"))}
@@ -82,6 +86,22 @@ export function ContactPage() {
                       <div className="text-sm font-semibold uppercase tracking-wider text-ink-500">{t("contact.whatsappLabel")}</div>
                       <div className="mt-1 font-display text-2xl font-bold text-ink-900">{CONTACT.phoneDisplay}</div>
                       <div className="mt-1 text-sm text-ink-500">{t("contact.whatsappNote")}</div>
+                    </div>
+                  </a>
+
+                  <a
+                    href={ADDRESS_MAP_LINK}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-start gap-4 rounded-2xl border border-surface-300 bg-surface-50 p-5 transition-all hover:border-brand-200 hover:shadow-md"
+                  >
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-500">
+                      <Icon path={ICONS.pin} className="h-6 w-6" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-semibold uppercase tracking-wider text-ink-500">{t("contact.addressLabel")}</div>
+                      <div className="mt-1 text-[16px] font-medium leading-relaxed text-ink-900">{CONTACT.address}</div>
+                      <div className="mt-1 text-sm text-ink-500">{t("contact.addressNote")}</div>
                     </div>
                   </a>
 

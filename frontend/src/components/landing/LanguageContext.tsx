@@ -597,6 +597,8 @@ const translations: Record<string, { en: string; bn: string }> = {
   "contact.phoneNote": { en: "Tap to call", bn: "কল করতে ট্যাপ করুন" },
   "contact.whatsappLabel": { en: "WhatsApp", bn: "WhatsApp" },
   "contact.whatsappNote": { en: "Send a message; we reply as soon as we can.", bn: "মেসেজ পাঠান; যত দ্রুত সম্ভব উত্তর দেব।" },
+  "contact.addressLabel": { en: "Office address", bn: "অফিসের ঠিকানা" },
+  "contact.addressNote": { en: "Tap to open in Google Maps", bn: "Google Maps-এ দেখতে ট্যাপ করুন" },
   "contact.supportLabel": { en: "Support in Bengali", bn: "বাংলায় সাপোর্ট" },
   "contact.supportNote": { en: "Setup help and questions, in Bengali or English.", bn: "সেটআপে সাহায্য আর যেকোনো প্রশ্ন - বাংলা বা ইংরেজিতে।" },
   "contact.form.title": { en: "Send an enquiry", bn: "জিজ্ঞাসা পাঠান" },

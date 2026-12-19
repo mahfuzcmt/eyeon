@@ -3,15 +3,15 @@
 import Link from "next/link";
 import { useRef, type ReactNode } from "react";
 import { motion, useInView } from "framer-motion";
-import { CONTACT, whatsappLink } from "@/lib/contact";
+import { ADDRESS_MAP_LINK, CONTACT, whatsappLink } from "@/lib/contact";
 import { useLanguage } from "./LanguageContext";
 
 /* ── Contact ────────────────────────────────────────────────────
- * The only verified contact detail is the contact number the owner gave
- * (01408-500100 since 2026-12-04). Do not add an email, office address or opening hours here
- * until the business owner supplies real ones.
+ * The verified contact details are the two numbers and the office address the owner gave
+ * (lib/contact.ts). Do not add an email or opening hours here until the business owner
+ * supplies real ones.
  */
-export { CONTACT, whatsappLink };
+export { ADDRESS_MAP_LINK, CONTACT, whatsappLink };
 
 /* ── Social media ───────────────────────────────────────────────
  * The owner's own pages (given 2026-12-08). Add another network only when the

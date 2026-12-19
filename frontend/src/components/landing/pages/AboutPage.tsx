@@ -6,7 +6,7 @@ import { AnimatedSection, CallToAction, Icon, ICONS, PageHero, SectionBadge, fad
 
 /*
  * Kept short on purpose. Do not add a founding year, team size, customer counts,
- * awards, certifications or an office address unless the business owner supplies them.
+ * awards, certifications or anything else unverified unless the business owner supplies them.
  */
 export function AboutPage() {
   const { t } = useLanguage();
