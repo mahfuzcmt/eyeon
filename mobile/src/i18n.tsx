@@ -45,6 +45,8 @@ const STRINGS = {
   "support.whatsappLabel": { en: "WhatsApp", bn: "WhatsApp" },
   "support.whatsappNote": { en: "Send a message; we reply as soon as we can.", bn: "মেসেজ পাঠান; যত দ্রুত সম্ভব উত্তর দেব।" },
   "support.whatsappMessage": { en: "Hello! I need help with the EyeOn app.", bn: "হ্যালো! EyeOn অ্যাপ নিয়ে সাহায্য দরকার।" },
+  "support.addressLabel": { en: "Office address", bn: "অফিসের ঠিকানা" },
+  "support.addressNote": { en: "Tap to open in Google Maps", bn: "Google Maps-এ দেখতে ট্যাপ করুন" },
   "support.webLabel": { en: "Website", bn: "ওয়েবসাইট" },
   "support.webNote": { en: "Send an enquiry from the contact page", bn: "যোগাযোগ পাতা থেকে জিজ্ঞাসা পাঠান" },
   "support.languageLabel": { en: "Support in Bengali", bn: "বাংলায় সাপোর্ট" },

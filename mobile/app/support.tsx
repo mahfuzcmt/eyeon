@@ -1,7 +1,7 @@
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { CONTACT, whatsappLink } from "@/contact";
+import { ADDRESS_MAP_LINK, CONTACT, whatsappLink } from "@/contact";
 import { useI18n } from "@/i18n";
 import { colors, radius, space } from "@/theme";
 
@@ -32,11 +32,26 @@ export default function SupportScreen() {
         onPress={() => open(`tel:${CONTACT.phoneTel}`)}
       />
       <ContactCard
+        icon="call"
+        label={t("support.phoneLabel")}
+        value={CONTACT.phone2Display}
+        note={t("support.phoneNote")}
+        onPress={() => open(`tel:${CONTACT.phone2Tel}`)}
+      />
+      <ContactCard
         icon="logo-whatsapp"
         label={t("support.whatsappLabel")}
         value={CONTACT.phoneDisplay}
         note={t("support.whatsappNote")}
         onPress={() => open(whatsapp)}
+      />
+      <ContactCard
+        icon="location"
+        label={t("support.addressLabel")}
+        value={CONTACT.address}
+        note={t("support.addressNote")}
+        onPress={() => open(ADDRESS_MAP_LINK)}
+        long
       />
       <ContactCard
         icon="globe-outline"
@@ -63,12 +78,15 @@ function ContactCard({
   value,
   note,
   onPress,
+  long = false,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   value: string;
   note: string;
   onPress: () => void;
+  /** A value of several lines (the address): smaller type than a phone number. */
+  long?: boolean;
 }) {
   return (
     <Pressable
@@ -82,7 +100,7 @@ function ContactCard({
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.label}>{label}</Text>
-        <Text style={styles.value}>{value}</Text>
+        <Text style={long ? styles.valueLong : styles.value}>{value}</Text>
         <Text style={styles.note}>{note}</Text>
       </View>
       <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
@@ -115,6 +133,7 @@ const styles = StyleSheet.create({
   },
   label: { color: colors.textDim, fontSize: 13, fontWeight: "700" },
   value: { color: colors.text, fontSize: 19, fontWeight: "800", marginTop: 2 },
+  valueLong: { color: colors.text, fontSize: 15, fontWeight: "700", marginTop: 2, lineHeight: 21 },
   note: { color: colors.textDim, fontSize: 13, marginTop: 2 },
   infoCard: {
     flexDirection: "row",
