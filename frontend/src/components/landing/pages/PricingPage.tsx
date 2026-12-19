@@ -9,7 +9,7 @@ import { AnimatedSection, CONTACT, CheckItem, ContactButtons, Icon, ICONS, PageH
 /*
  * EyeOn has no published prices. This page must not show taka amounts, plan tiers
  * with numbers, discounts, warranty lengths or "free" offers until the business
- * owner supplies the real ones. It is a pre-order page: what you get, who it is
+ * owner supplies the real ones. It is a call-to-order page: what you get, who it is
  * for, and how to reach us.
  */
 export function PricingPage() {

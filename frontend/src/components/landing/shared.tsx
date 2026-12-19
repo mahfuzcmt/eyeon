@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef, type ReactNode } from "react";
 import { motion, useInView } from "framer-motion";
-import { ADDRESS_MAP_LINK, CONTACT, whatsappLink } from "@/lib/contact";
+import { ADDRESS_MAP_EMBED, ADDRESS_MAP_LINK, CONTACT, whatsappLink } from "@/lib/contact";
 import { useLanguage } from "./LanguageContext";
 
 /* ── Contact ────────────────────────────────────────────────────
@@ -11,7 +11,7 @@ import { useLanguage } from "./LanguageContext";
  * (lib/contact.ts). Do not add an email or opening hours here until the business owner
  * supplies real ones.
  */
-export { ADDRESS_MAP_LINK, CONTACT, whatsappLink };
+export { ADDRESS_MAP_EMBED, ADDRESS_MAP_LINK, CONTACT, whatsappLink };
 
 /* ── Social media ───────────────────────────────────────────────
  * The owner's own pages (given 2026-12-08). Add another network only when the
@@ -216,7 +216,7 @@ export function ContactButtons({ onDark = false, className = "" }: { onDark?: bo
   );
 }
 
-/** Closing call-to-action band with the pre-order number. */
+/** Closing call-to-action band with the sales number. */
 export function CallToAction({ titleKey = "cta.title", descKey = "cta.desc" }: { titleKey?: string; descKey?: string }) {
   const { t } = useLanguage();
   return (

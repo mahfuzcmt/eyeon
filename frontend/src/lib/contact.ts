@@ -17,6 +17,9 @@ export const CONTACT = {
 /** Opens the office address in Google Maps. */
 export const ADDRESS_MAP_LINK = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(CONTACT.address)}`;
 
+/** The same address as an embeddable Google map (no API key needed). */
+export const ADDRESS_MAP_EMBED = `https://www.google.com/maps?q=${encodeURIComponent(CONTACT.address)}&z=16&output=embed`;
+
 export function whatsappLink(text?: string): string {
   const base = `https://wa.me/${CONTACT.whatsappNumber}`;
   return text ? `${base}?text=${encodeURIComponent(text)}` : base;

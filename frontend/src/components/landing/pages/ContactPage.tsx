@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
 import { useLanguage } from "../LanguageContext";
-import { ADDRESS_MAP_LINK, AnimatedSection, CONTACT, Icon, ICONS, PageHero, SocialLinks, WhatsAppIcon, fadeInUp, whatsappLink } from "../shared";
+import { ADDRESS_MAP_EMBED, ADDRESS_MAP_LINK, AnimatedSection, CONTACT, Icon, ICONS, PageHero, SocialLinks, WhatsAppIcon, fadeInUp, whatsappLink } from "../shared";
 
 type Role = "parent" | "school" | "coaching" | "other";
 const ROLES: Role[] = ["parent", "school", "coaching", "other"];
@@ -15,7 +15,7 @@ const labelClass = "mb-1.5 block text-sm font-medium text-ink-700";
 /*
  * There is no enquiry endpoint on the backend, so the form does not pretend to
  * submit anywhere: it opens WhatsApp with the message pre-filled, addressed to the
- * pre-order number. Email and opening hours are deliberately absent until the
+ * sales number. Email and opening hours are deliberately absent until the
  * business owner supplies real ones.
  */
 export function ContactPage() {
@@ -188,6 +188,35 @@ export function ContactPage() {
                 </div>
               </motion.div>
             </div>
+
+            {/* Office on Google Maps */}
+            <motion.div variants={fadeInUp} className="mt-16">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <h2 className="font-display text-3xl font-bold text-ink-900">{t("contact.mapTitle")}</h2>
+                  <p className="mt-2 max-w-2xl text-[16px] leading-relaxed text-ink-500">{CONTACT.address}</p>
+                </div>
+                <a
+                  href={ADDRESS_MAP_LINK}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-surface-300 px-4 text-[15px] font-semibold text-brand-600 transition hover:border-brand-200 hover:bg-brand-50"
+                >
+                  <Icon path={ICONS.pin} className="h-5 w-5" />
+                  {t("contact.mapOpen")}
+                </a>
+              </div>
+              <div className="mt-6 overflow-hidden rounded-3xl border border-surface-300 bg-surface-50 shadow-sm">
+                <iframe
+                  src={ADDRESS_MAP_EMBED}
+                  title={t("contact.mapTitle")}
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                  allowFullScreen
+                  className="block h-[320px] w-full border-0 sm:h-[420px]"
+                />
+              </div>
+            </motion.div>
           </AnimatedSection>
         </div>
       </section>

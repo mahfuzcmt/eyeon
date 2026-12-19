@@ -83,7 +83,7 @@ export function Header({ transparent = false }: { transparent?: boolean }) {
             {t("nav.signIn")}
           </Link>
           <Link href="/contact" className="rounded-xl bg-sun-400 px-5 py-2.5 text-[15px] font-bold text-ink-900 shadow-sm transition-all hover:bg-sun-300">
-            {t("nav.preorder")}
+            {t("nav.order")}
           </Link>
         </div>
 
@@ -116,7 +116,7 @@ export function Header({ transparent = false }: { transparent?: boolean }) {
                 {t("nav.signIn")}
               </Link>
               <Link href="/contact" onClick={() => setOpen(false)} className="flex min-h-[48px] flex-1 items-center justify-center rounded-xl bg-sun-400 text-[15px] font-bold text-ink-900">
-                {t("nav.preorder")}
+                {t("nav.order")}
               </Link>
             </div>
           </div>

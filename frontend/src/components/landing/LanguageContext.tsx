@@ -17,8 +17,8 @@ const translations: Record<string, { en: string; bn: string }> = {
    * Honesty rules for anyone editing this file: EyeOn is a new product. Do not add
    * customer counts, named clients, certifications, prices, battery-hour figures,
    * accuracy figures or "best / top" claims unless the business owner has supplied
-   * the real fact. The only verified contact detail is the pre-order phone number
-   * (see shared.tsx).
+   * the real fact. The verified contact details are the phone numbers and the office
+   * address (see lib/contact.ts).
    */
 
   // Navigation
@@ -26,20 +26,20 @@ const translations: Record<string, { en: string; bn: string }> = {
   "nav.features": { en: "Features", bn: "ফিচার" },
   "nav.products": { en: "Products", bn: "পণ্য" },
   "nav.solutions": { en: "Who it's for", bn: "কাদের জন্য" },
-  "nav.pricing": { en: "Price & pre-order", bn: "দাম ও প্রি-অর্ডার" },
+  "nav.pricing": { en: "Price & order", bn: "দাম ও অর্ডার" },
   "nav.about": { en: "About", bn: "আমাদের কথা" },
   "nav.contact": { en: "Contact", bn: "যোগাযোগ" },
   "nav.signIn": { en: "Sign in", bn: "লগ ইন" },
-  "nav.preorder": { en: "Pre-order", bn: "প্রি-অর্ডার করুন" },
+  "nav.order": { en: "Order", bn: "অর্ডার করুন" },
   "nav.openMenu": { en: "Open menu", bn: "মেনু খুলুন" },
   "nav.closeMenu": { en: "Close menu", bn: "মেনু বন্ধ করুন" },
 
   // Top contact bar
   "topBar.tagline": {
-    en: "EyeOn AI Watch for children · Pre-orders open",
-    bn: "শিশুদের জন্য EyeOn AI ঘড়ি · প্রি-অর্ডার চলছে",
+    en: "EyeOn AI Watch for children · In stock now",
+    bn: "শিশুদের জন্য EyeOn AI ঘড়ি · এখন স্টকে আছে",
   },
-  "topBar.short": { en: "Pre-orders open", bn: "প্রি-অর্ডার চলছে" },
+  "topBar.short": { en: "In stock now", bn: "এখন স্টকে আছে" },
   "topBar.callNow": { en: "Call", bn: "কল করুন" },
 
   // WhatsApp floating button
@@ -53,8 +53,8 @@ const translations: Record<string, { en: string; bn: string }> = {
 
   // Hero
   "hero.badge": {
-    en: "EyeOn AI Watch for children · Pre-orders open",
-    bn: "শিশুদের জন্য EyeOn AI ঘড়ি · প্রি-অর্ডার চলছে",
+    en: "EyeOn AI Watch for children · In stock now",
+    bn: "শিশুদের জন্য EyeOn AI ঘড়ি · এখন স্টকে আছে",
   },
   "hero.title1": { en: "Keep an eye on them,", bn: "চোখে চোখে রাখুন," },
   "hero.title2": { en: "wherever they are.", bn: "ও যেখানেই থাকুক।" },
@@ -279,8 +279,8 @@ const translations: Record<string, { en: string; bn: string }> = {
   },
   "faq.q7": { en: "How much does it cost, and how do I order?", bn: "দাম কত, আর অর্ডার করব কীভাবে?" },
   "faq.a7": {
-    en: "We are taking pre-orders now. Call or WhatsApp 01408-500100 and we will tell you the price and delivery details.",
-    bn: "এখন প্রি-অর্ডার নেওয়া হচ্ছে। 01408-500100 নম্বরে কল বা WhatsApp করুন - দাম আর ডেলিভারির বিষয়ে জানিয়ে দেব।",
+    en: "The watch is in stock now. Call or WhatsApp 01408-500100 and we will tell you the price and delivery details.",
+    bn: "ঘড়িটি এখন স্টকে আছে। 01408-500100 নম্বরে কল বা WhatsApp করুন - দাম আর ডেলিভারির বিষয়ে জানিয়ে দেব।",
   },
   "faq.q8": { en: "We are a school. How do we start?", bn: "আমরা একটি স্কুল। শুরু করব কীভাবে?" },
   "faq.a8": {
@@ -290,7 +290,7 @@ const translations: Record<string, { en: string; bn: string }> = {
 
   // Closing call-to-action
   "cta.title": { en: "Want one for your child?", bn: "আপনার সন্তানের জন্য নিতে চান?" },
-  "cta.desc": { en: "Pre-orders are open. Call or message us - we will answer in Bengali.", bn: "প্রি-অর্ডার চলছে। কল বা মেসেজ করুন - কথা হবে বাংলায়।" },
+  "cta.desc": { en: "In stock now. Call or message us - we will answer in Bengali.", bn: "এখন স্টকে আছে। কল বা মেসেজ করুন - কথা হবে বাংলায়।" },
   "cta.call": { en: "Call", bn: "কল করুন" },
   "cta.whatsapp": { en: "Message on WhatsApp", bn: "WhatsApp-এ লিখুন" },
   "cta.contact": { en: "Or send an enquiry", bn: "অথবা ফর্মে লিখুন" },
@@ -506,9 +506,9 @@ const translations: Record<string, { en: string; bn: string }> = {
     bn: "ঘড়ির পেজে যান",
   },
 
-  // Pricing page - pre-order only, no amounts
-  "pricing.badge": { en: "Price & pre-order", bn: "দাম ও প্রি-অর্ডার" },
-  "pricing.title": { en: "Pre-orders are open", bn: "প্রি-অর্ডার চলছে" },
+  // Pricing page - call to order, no amounts
+  "pricing.badge": { en: "Price & order", bn: "দাম ও অর্ডার" },
+  "pricing.title": { en: "In stock now", bn: "এখন স্টকে আছে" },
   "pricing.desc": {
     en: "Prices are not published on the website yet. Call 01408-500100 and we will tell you the price and when to expect delivery.",
     bn: "দাম এখনো ওয়েবসাইটে দেওয়া হয়নি। 01408-500100 নম্বরে কল করলেই দাম আর ডেলিভারির সময় জানিয়ে দেব।",
@@ -534,7 +534,7 @@ const translations: Record<string, { en: string; bn: string }> = {
   "pricing.family.f2": { en: "Home and School as trusted places", bn: "বাসা ও স্কুল বিশ্বস্ত জায়গা হিসেবে" },
   "pricing.family.f3": { en: "SOS alerts on your phone", bn: "আপনার ফোনে SOS অ্যালার্ট" },
   "pricing.family.f4": { en: "More than one family member can see", bn: "পরিবারের একাধিক সদস্য দেখতে পারেন" },
-  "pricing.family.cta": { en: "Call to pre-order", bn: "প্রি-অর্ডার করতে কল করুন" },
+  "pricing.family.cta": { en: "Call to order", bn: "অর্ডার করতে কল করুন" },
   "pricing.school.title": { en: "For a school or institution", bn: "স্কুল বা প্রতিষ্ঠানের জন্য" },
   "pricing.school.tagline": { en: "Schools, coaching centres, madrasas, day-care", bn: "স্কুল, কোচিং সেন্টার, মাদ্রাসা, ডে-কেয়ার" },
   "pricing.school.f1": { en: "One dashboard for all your students", bn: "সব শিক্ষার্থী এক ড্যাশবোর্ডে" },
@@ -566,8 +566,8 @@ const translations: Record<string, { en: string; bn: string }> = {
   },
   "about.today.title": { en: "Where we are today", bn: "আমরা এখন কোথায়" },
   "about.today.desc": {
-    en: "EyeOn is a new product and we are taking pre-orders. We will not show you customer numbers or logos we have not earned. If there is anything you want to know, call us and ask.",
-    bn: "EyeOn নতুন একটি পণ্য, এখন প্রি-অর্ডার নেওয়া হচ্ছে। যে গ্রাহকসংখ্যা বা লোগো আমাদের অর্জন নয়, তা আমরা দেখাব না। কিছু জানার থাকলে কল করে জিজ্ঞেস করুন।",
+    en: "EyeOn is a new product, and the watch is in stock now. We will not show you customer numbers or logos we have not earned. If there is anything you want to know, call us and ask.",
+    bn: "EyeOn নতুন একটি পণ্য, ঘড়িটি এখন স্টকে আছে। যে গ্রাহকসংখ্যা বা লোগো আমাদের অর্জন নয়, তা আমরা দেখাব না। কিছু জানার থাকলে কল করে জিজ্ঞেস করুন।",
   },
   "about.values.title": { en: "What we hold ourselves to", bn: "যা আমরা মেনে চলি" },
   "about.values.simple.title": { en: "Simple", bn: "সহজ" },
@@ -588,16 +588,18 @@ const translations: Record<string, { en: string; bn: string }> = {
   "contact.badge": { en: "Contact", bn: "যোগাযোগ" },
   "contact.title": { en: "Talk to us", bn: "কথা বলুন আমাদের সঙ্গে" },
   "contact.desc": {
-    en: "Pre-order for your family, or ask about watches for your school.",
-    bn: "পরিবারের জন্য প্রি-অর্ডার করুন, অথবা স্কুলের জন্য ঘড়ির বিষয়ে জানুন।",
+    en: "Order for your family, or ask about watches for your school.",
+    bn: "পরিবারের জন্য অর্ডার করুন, অথবা স্কুলের জন্য ঘড়ির বিষয়ে জানুন।",
   },
   "contact.letsTalk": { en: "Call or message", bn: "কল বা মেসেজ করুন" },
   "contact.letsTalkDesc": { en: "The phone is the quickest way. We answer in Bengali.", bn: "সবচেয়ে দ্রুত উপায় ফোন। কথা হবে বাংলায়।" },
-  "contact.phoneLabel": { en: "Pre-order & enquiries", bn: "প্রি-অর্ডার ও জিজ্ঞাসা" },
+  "contact.phoneLabel": { en: "Orders & enquiries", bn: "অর্ডার ও জিজ্ঞাসা" },
   "contact.phoneNote": { en: "Tap to call", bn: "কল করতে ট্যাপ করুন" },
   "contact.whatsappLabel": { en: "WhatsApp", bn: "WhatsApp" },
   "contact.whatsappNote": { en: "Send a message; we reply as soon as we can.", bn: "মেসেজ পাঠান; যত দ্রুত সম্ভব উত্তর দেব।" },
   "contact.addressLabel": { en: "Office address", bn: "অফিসের ঠিকানা" },
+  "contact.mapTitle": { en: "Find us on the map", bn: "ম্যাপে আমাদের অফিস" },
+  "contact.mapOpen": { en: "Open in Google Maps", bn: "Google Maps-এ খুলুন" },
   "contact.addressNote": { en: "Tap to open in Google Maps", bn: "Google Maps-এ দেখতে ট্যাপ করুন" },
   "contact.supportLabel": { en: "Support in Bengali", bn: "বাংলায় সাপোর্ট" },
   "contact.supportNote": { en: "Setup help and questions, in Bengali or English.", bn: "সেটআপে সাহায্য আর যেকোনো প্রশ্ন - বাংলা বা ইংরেজিতে।" },
@@ -626,7 +628,7 @@ const translations: Record<string, { en: string; bn: string }> = {
     bn: "শিশুদের জন্য EyeOn AI ঘড়ি আর সহজ বাংলা অ্যাপ। চোখে চোখে রাখুন, ও যেখানেই থাকুক।",
   },
   "footer.quickLinks": { en: "Pages", bn: "পেজ" },
-  "footer.contactUs": { en: "Pre-order & enquiries", bn: "প্রি-অর্ডার ও জিজ্ঞাসা" },
+  "footer.contactUs": { en: "Orders & enquiries", bn: "অর্ডার ও জিজ্ঞাসা" },
   "footer.support": { en: "Support in Bengali", bn: "বাংলায় সাপোর্ট" },
   "footer.followUs": { en: "Follow us", bn: "আমাদের সাথে থাকুন" },
   "contact.socialLabel": { en: "Facebook & YouTube", bn: "ফেসবুক ও ইউটিউব" },
