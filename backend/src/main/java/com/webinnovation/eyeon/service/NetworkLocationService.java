@@ -69,9 +69,102 @@ public class NetworkLocationService {
     /** A network position implying more than this speed from the last fix is a wrong answer. */
     static final double MAX_PLAUSIBLE_MPS = 35;
 
+    /**
+     * Where the tracker's accepted Wi-Fi positions have been lately, and every access point heard
+     * there. A Wi-Fi signal carries about a hundred metres, so a scan that is mostly those same
+     * access points cannot have been taken far away, whatever the geolocation service answers.
+     *
+     * <p>Seen on production 2026-12-21 15:10-15:21 Dhaka: a watch lying still at a school was
+     * placed 2.07 km away three times, "accuracy 26-40 m", from scans made of the same routers as
+     * the correct answers in between (probably one access point that is registered somewhere else).
+     * The marker jumped there and back and four false left / arrived alerts went out.
+     */
+    private record Anchor(double lat, double lng, Instant at, Set<String> macs) {}
+    private final ConcurrentHashMap<String, Anchor> anchors = new ConcurrentHashMap<>();
+    /** An answer that was held back, waiting for the next one to agree or disagree. */
+    private record Held(double lat, double lng, Instant since, Instant at) {}
+    private final ConcurrentHashMap<String, Held> held = new ConcurrentHashMap<>();
+
+    /** Accepted positions within this distance of the anchor are the same place. */
+    static final double ANCHOR_RADIUS_M = 150;
+    /** No access point is heard from two places this far apart. */
+    static final double SAME_WIFI_MAX_M = 500;
+    /** Access points remembered per place. */
+    static final int ANCHOR_MAX_MACS = 80;
+    /**
+     * Answers that keep disagreeing with the access points for this long are believed after all:
+     * the access points may be travelling with the tracker (a bus, a parent's phone hotspot).
+     */
+    static final Duration HOLD_MAX = Duration.ofMinutes(5);
+
     public void noteGpsFix(String imei, Instant at, double lat, double lng, int speedKmh) {
         lastGps.put(imei, new Fix(at, lat, lng, speedKmh));
         gpsLostAt.remove(imei);
+        Anchor a = anchors.get(imei);
+        if (a != null && StayDetector.meters(a.lat(), a.lng(), lat, lng) > ANCHOR_RADIUS_M) {
+            anchors.remove(imei);  // it has left; what was heard there says nothing about the next scan
+            held.remove(imei);
+        }
+    }
+
+    /** Are most of the access points in this scan (and at least two) ones heard at the anchor? */
+    static boolean heardAt(Anchor a, NetworkScan scan) {
+        long shared = scan.wifi().stream().filter(ap -> a.macs().contains(ap.mac())).count();
+        return shared >= 2 && shared * 2 >= scan.wifi().size();
+    }
+
+    /**
+     * Should this precise-looking Wi-Fi answer be held back instead of shown? It is suspect when
+     * the scan is made of the access points of the place the tracker was at but the answer is far
+     * from it, or when reaching it from the last accepted Wi-Fi position needs an impossible speed.
+     * A suspect answer is held; the next one decides: back at the old place means it was wrong,
+     * a second one away from it means the tracker really moved. While the scans still match the
+     * old place's access points, a move is only believed after {@link #HOLD_MAX}.
+     */
+    boolean holdBack(String imei, NetworkScan scan, double lat, double lng) {
+        Anchor a = anchors.get(imei);
+        if (a == null) return false;
+        double fromAnchor = StayDetector.meters(a.lat(), a.lng(), lat, lng);
+        boolean sameWifi = fromAnchor > SAME_WIFI_MAX_M && heardAt(a, scan);
+        double seconds = Math.max(1, Math.abs(Duration.between(a.at(), scan.ts()).toSeconds()));
+        boolean tooFast = fromAnchor > SAME_WIFI_MAX_M && fromAnchor / seconds > MAX_PLAUSIBLE_MPS;
+        if (!sameWifi && !tooFast) {
+            held.remove(imei);
+            return false;
+        }
+        Held h = held.get(imei);
+        if (h == null) {
+            held.put(imei, new Held(lat, lng, scan.ts(), scan.ts()));
+            return true;
+        }
+        double sinceHeld = Math.max(1, Math.abs(Duration.between(h.at(), scan.ts()).toSeconds()));
+        boolean agrees = StayDetector.meters(h.lat(), h.lng(), lat, lng)
+                <= Math.max(300, sinceHeld * MAX_PLAUSIBLE_MPS);
+        if (!agrees) {
+            held.put(imei, new Held(lat, lng, scan.ts(), scan.ts()));
+            return true;
+        }
+        if (sameWifi && Duration.between(h.since(), scan.ts()).compareTo(HOLD_MAX) < 0) {
+            held.put(imei, new Held(lat, lng, h.since(), scan.ts()));
+            return true;
+        }
+        held.remove(imei);
+        anchors.remove(imei);
+        return false;
+    }
+
+    /** Remember an accepted Wi-Fi position and what was heard there. */
+    private void anchor(String imei, NetworkScan scan, double lat, double lng) {
+        anchors.compute(imei, (k, a) -> {
+            Set<String> heard = new java.util.LinkedHashSet<>();
+            if (a != null && StayDetector.meters(a.lat(), a.lng(), lat, lng) <= ANCHOR_RADIUS_M) {
+                heard.addAll(a.macs());
+                scan.wifi().forEach(ap -> { if (heard.size() < ANCHOR_MAX_MACS) heard.add(ap.mac()); });
+                return new Anchor(a.lat(), a.lng(), scan.ts(), heard);
+            }
+            scan.wifi().forEach(ap -> heard.add(ap.mac()));
+            return new Anchor(lat, lng, scan.ts(), heard);
+        });
     }
 
     public void gpsLost(String imei) {
@@ -132,6 +225,14 @@ public class NetworkLocationService {
         CellLocation w = where.get();
         boolean precise = scan.hasWifi() && w.getAccuracyMeters() <= GOOD_ACCURACY_M
                 && !travelling && !implausible(imei, w.getLatitude(), w.getLongitude(), scan.ts());
+        if (precise && holdBack(imei, scan, w.getLatitude(), w.getLongitude())) {
+            precise = false;
+            lastResolved.remove(imei);  // never reuse a doubted answer: the next scan asks again
+            log.warn("Wi-Fi position for imei={} held back: ({}, {}) accuracy={}m does not fit the last accepted position",
+                    imei, w.getLatitude(), w.getLongitude(), w.getAccuracyMeters());
+        } else if (precise) {
+            anchor(imei, scan, w.getLatitude(), w.getLongitude());
+        }
         LocationData loc = new LocationData();
         loc.setImei(imei);
         loc.setOrgId(orgId);
