@@ -27,7 +27,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *       two are at least {@link #STEP_M} apart, or when it lands more than {@link #AGREE_M} away;
  *       a single fast fix close by, or the same fast fix repeated, is noise;</li>
  *   <li>a Wi-Fi position of {@link #ANCHOR_ACCURACY_M} or better is where the tracker is: the
- *       marker goes there, and for {@link #ANCHOR_S} afterwards no GPS fix within
+ *       marker goes there (unless it is wobble around a settled Wi-Fi spot, see 2026-12-24 below),
+ *       and for {@link #ANCHOR_S} afterwards no GPS fix within
  *       {@link #ANCHOR_RADIUS_M} of it moves the marker, whatever speed it reports (checked
  *       before the fast-fix rule).</li>
  * </ul>
@@ -78,6 +79,19 @@ import java.util.concurrent.ConcurrentHashMap;
  * reporting, a poor first fix (up to about 100 m off when the GPS has just come back) is corrected
  * by the next two.
  *
+ * <p>2026-12-24 ("stopped, but showing as moving"): a watch indoors is located from Wi-Fi about
+ * every 50 s, and the answers for one unmoved watch land 40-60 m apart while each claims 12-30 m
+ * (production, watch 1378748302, 19:45-20:24 Dhaka: 39 m east, 55 m west, 61 m north, 51 m west,
+ * 48 m east within 25 minutes). Until now every such answer more than {@link #RADIUS_M} from the
+ * shown spot became the shown spot at once, so the marker went back and forth. Now, once
+ * {@link #WIFI_SETTLED} accurate Wi-Fi positions have agreed with the shown spot, a Wi-Fi position
+ * up to {@link #WIFI_WOBBLE_M} from it is held like still GPS wobble (speed 0); the marker moves
+ * there only when {@link #WIFI_MOVE_COUNT} accurate ones in a row land away from the spot and
+ * within {@link #RADIUS_M} of their own median. Farther than {@link #WIFI_WOBBLE_M} moves at once,
+ * as before, and so does everything until the new spot is settled, so someone walking away is held
+ * for one report (about 50 s) and then followed report by report. Cost: a real move of 30-80 m
+ * that stays on Wi-Fi shows about four minutes late.
+ *
  * <p>State is in memory: after a restart the first fix becomes the shown position.
  */
 @Component
@@ -101,6 +115,12 @@ public class ParkedJitterFilter {
     static final double ANCHOR_RADIUS_M = 120;
     /** How long a Wi-Fi anchor holds (the PL601 sends a scan every 1-5 minutes indoors). */
     static final long ANCHOR_S = 600;
+    /** Wi-Fi answers for one unmoved tracker scatter this far around it (seen: up to 61 m). */
+    static final double WIFI_WOBBLE_M = 80;
+    /** Accurate Wi-Fi positions that must have agreed with the shown spot before wobble is held there. */
+    static final int WIFI_SETTLED = 3;
+    /** Accurate Wi-Fi positions in a row, away from the shown spot and close to each other, that move it. */
+    static final int WIFI_MOVE_COUNT = 5;
     /** A jump longer than this... */
     static final double JUMP_M = 100;
     /** ...that would have needed more than this speed (about 11 km/h) while reported as slow... */
@@ -159,6 +179,10 @@ public class ParkedJitterFilter {
         /** The latest fixes, newest last, for walk detection; not cleared by restart(). */
         final Deque<Fix> trail = new ArrayDeque<>();
         final Deque<Position> cluster = new ArrayDeque<>();
+        /** Accurate Wi-Fi positions that agreed with the shown spot since it was set. */
+        int wifiAtSpot;
+        /** Accurate Wi-Fi positions in a row that landed away from the shown spot, newest last. */
+        final Deque<Position> wifiAway = new ArrayDeque<>();
 
         void restart(Position fix, long at) {
             shown = fix;
@@ -166,6 +190,8 @@ public class ParkedJitterFilter {
             pending = null;
             cluster.clear();
             cluster.add(fix);
+            wifiAtSpot = 0;
+            wifiAway.clear();
         }
     }
 
@@ -193,13 +219,44 @@ public class ParkedJitterFilter {
                 s.trail.addLast(new Fix(fix, at));
                 if (s.trail.size() > TRAIL_SIZE) s.trail.removeFirst();
             }
-            if (wifiAccuracyM != null && wifiAccuracyM <= ANCHOR_ACCURACY_M) {
+            boolean accurateWifi = wifiAccuracyM != null && wifiAccuracyM <= ANCHOR_ACCURACY_M;
+            // Wi-Fi answers for a tracker that has not moved land tens of metres apart. Where several
+            // have already agreed, one that lands a little away is wobble, not a move.
+            if (wifiAccuracyM != null && s.shown != null && silentFor < SILENCE_S && s.wifiAtSpot >= WIFI_SETTLED) {
+                double off = distanceM(s.shown, fix);
+                if (off > RADIUS_M && off <= WIFI_WOBBLE_M) {
+                    if (accurateWifi) {
+                        s.wifiAway.addLast(fix);
+                        if (s.wifiAway.size() > WIFI_MOVE_COUNT) s.wifiAway.removeFirst();
+                        Position settled = settledAway(s.wifiAway);
+                        if (settled != null) {
+                            int agreed = s.wifiAway.size();
+                            s.restart(settled, at);
+                            s.wifiAtSpot = agreed;
+                            s.anchor = settled;
+                            s.anchorAt = at;
+                            return new Result(settled, false);
+                        }
+                    }
+                    // The tracker is still at the shown spot as far as anyone can tell: GPS drift
+                    // around it stays held too.
+                    s.anchor = s.shown;
+                    s.anchorAt = at;
+                    s.pending = null;
+                    s.shownAt = at;
+                    return new Result(s.shown, true);
+                }
+            }
+            if (accurateWifi) {
                 s.anchor = fix;
                 s.anchorAt = at;
                 if (s.shown == null || distanceM(s.shown, fix) > RADIUS_M) {
                     s.restart(fix, at);
+                    s.wifiAtSpot = 1;
                     return new Result(fix, false);
                 }
+                s.wifiAtSpot++;
+                s.wifiAway.clear();
             }
             if (s.shown == null || silentFor >= SILENCE_S) {
                 // Nothing to compare with, or nothing recent: the fix is where the tracker is.
@@ -282,6 +339,19 @@ public class ParkedJitterFilter {
             if (cos < WALK_MIN_COS) return false;
         }
         return true;
+    }
+
+    /**
+     * Where the tracker has settled when the last {@link #WIFI_MOVE_COUNT} Wi-Fi positions away from the
+     * shown spot all lie within {@link #RADIUS_M} of their median; null while they do not.
+     */
+    private static Position settledAway(Deque<Position> away) {
+        if (away.size() < WIFI_MOVE_COUNT) return null;
+        Position median = median(away);
+        for (Position p : away) {
+            if (distanceM(p, median) > RADIUS_M) return null;
+        }
+        return median;
     }
 
     /** Average speed over the last {@code steps} steps of the trail, km/h, at least 1. */
