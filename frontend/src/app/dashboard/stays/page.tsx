@@ -317,7 +317,7 @@ function MapLink({ stay, t }: { stay: StayView; t: (k: StringKey) => string }) {
   );
 }
 
-/** Newest day first; within a day in the order it happened. */
+/** Newest day first, and within a day the latest stay first. */
 function Timeline({ stays, locale, t, timeRange }: ListProps) {
   const days = useMemo(() => {
     const map = new Map<string, StayView[]>();
@@ -327,6 +327,7 @@ function Timeline({ stays, locale, t, timeRange }: ListProps) {
       if (list) list.push(s);
       else map.set(k, [s]);
     }
+    for (const list of map.values()) list.sort((a, b) => Date.parse(b.from) - Date.parse(a.from));
     return Array.from(map.entries()).sort((a, b) => (a[0] < b[0] ? 1 : -1));
   }, [stays]);
 

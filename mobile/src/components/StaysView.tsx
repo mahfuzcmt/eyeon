@@ -114,6 +114,7 @@ export default function StaysView({ imei: fixedImei, initialImei }: { imei?: str
       const k = dayKey(s.from);
       map.set(k, [...(map.get(k) ?? []), s]);
     }
+    for (const list of map.values()) list.sort((a, b) => Date.parse(b.from) - Date.parse(a.from));
     return Array.from(map.entries()).sort((a, b) => (a[0] < b[0] ? 1 : -1));
   }, [stays]);
 
