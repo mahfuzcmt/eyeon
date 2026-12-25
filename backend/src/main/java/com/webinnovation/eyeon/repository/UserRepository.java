@@ -39,6 +39,20 @@ public class UserRepository {
         return odt == null ? null : odt.toInstant();
     }
 
+    /**
+     * The users whose phone number ends in these digits ({@code LoginId.phoneKey}); phone numbers are
+     * not unique (two parents can share one), so there can be several. Oldest account first, at most 6.
+     */
+    public java.util.List<User> findByPhoneKey(String key) {
+        return jdbc.query("""
+                SELECT * FROM users
+                 WHERE phone IS NOT NULL
+                   AND right(regexp_replace(phone, '[^0-9]', '', 'g'), 10) = :key
+                 ORDER BY created_at
+                 LIMIT 6
+                """, new MapSqlParameterSource("key", key), ROW_MAPPER);
+    }
+
     public Optional<User> findByEmail(String email) {
         try {
             User u = jdbc.queryForObject(

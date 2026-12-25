@@ -31,6 +31,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -59,16 +60,22 @@ public class AuthService {
      * @param clientIp the caller's address for the attempt limit (null when unknown)
      */
     public LoginResponse login(LoginRequest req, String clientIp) {
-        if (throttle.loginBlocked(req.email(), clientIp)) {
+        // The email, or the mobile number on the account.
+        String identifier = req.email().trim();
+        String attemptKey = LoginId.throttleKey(identifier);
+        if (throttle.loginBlocked(attemptKey, clientIp)) {
             throw new DomainException("TOO_MANY_ATTEMPTS",
                     "Too many failed sign-in attempts. Try again in 15 minutes.");
         }
-        User user = userRepo.findByEmail(req.email()).orElse(null);
-        if (user == null || !passwordEncoder.matches(req.password(), user.passwordHash())) {
-            throttle.loginFailed(req.email(), clientIp);
-            throw new DomainException("INVALID_CREDENTIALS", "Email or password is incorrect");
+        User user = LoginId.isPhone(identifier)
+                ? byPhoneAndPassword(identifier, req.password())
+                : userRepo.findByEmail(identifier)
+                        .filter(u -> passwordEncoder.matches(req.password(), u.passwordHash())).orElse(null);
+        if (user == null) {
+            throttle.loginFailed(attemptKey, clientIp);
+            throw new DomainException("INVALID_CREDENTIALS", "Email / mobile number or password is incorrect");
         }
-        throttle.loginSucceeded(req.email());
+        throttle.loginSucceeded(attemptKey);
         // Only after a correct password: otherwise this told anyone which emails are suspended accounts.
         if (!user.isActive()) {
             throw new DomainException("ACCOUNT_INACTIVE", "Account is suspended");
@@ -95,6 +102,37 @@ public class AuthService {
                 new OrgSummary(org.id(), org.name(), org.slug(), org.planTier(), org.locale(), org.timezone(),
                         org.googleMapsApiKey())
         );
+    }
+
+    /**
+     * The one account with this mobile number whose password this is. A number can be on several
+     * accounts (two parents sharing a phone), so the password decides; when it fits more than one,
+     * nobody is signed in rather than the wrong person.
+     */
+    private User byPhoneAndPassword(String phone, String password) {
+        String key = LoginId.phoneKey(phone);
+        if (key == null) return null;
+        List<User> matching = userRepo.findByPhoneKey(key).stream()
+                .filter(u -> passwordEncoder.matches(password, u.passwordHash())).toList();
+        if (matching.size() > 1) {
+            log.warn("sign-in by mobile number: {} accounts share the number and the password; refused", matching.size());
+            return null;
+        }
+        return matching.isEmpty() ? null : matching.get(0);
+    }
+
+    /**
+     * The account a password reset is for: by email, or by mobile number when exactly one active
+     * account has it (there is no password to tell two apart).
+     */
+    private java.util.Optional<User> forReset(String identifier) {
+        String id = identifier.trim();
+        if (!LoginId.isPhone(id)) return userRepo.findByEmail(id.toLowerCase());
+        String key = LoginId.phoneKey(id);
+        if (key == null) return java.util.Optional.empty();
+        List<User> active = userRepo.findByPhoneKey(key).stream().filter(User::isActive).toList();
+        if (active.size() > 1) log.info("password reset by mobile number: {} accounts share it; they must use their email", active.size());
+        return active.size() == 1 ? java.util.Optional.of(active.get(0)) : java.util.Optional.empty();
     }
 
     public TokenPair refresh(RefreshRequest req) {
@@ -176,9 +214,9 @@ public class AuthService {
      * their org admin, which is what the UI copy says.
      */
     public void forgotPassword(ForgotPasswordRequest req) {
-        var userOpt = userRepo.findByEmail(req.email().trim().toLowerCase());
+        var userOpt = forReset(req.email());
         if (userOpt.isEmpty()) {
-            log.info("forgot-password for unknown email (ignored)");
+            log.info("forgot-password for an unknown email or mobile number (ignored)");
             return;
         }
         User user = userOpt.get();
@@ -214,7 +252,7 @@ public class AuthService {
     public void resetPassword(ResetPasswordRequest req) {
         DomainException invalid = new DomainException("INVALID_RESET_CODE",
                 "The code is invalid or has expired. Request a new one.");
-        User user = userRepo.findByEmail(req.email().trim().toLowerCase()).orElseThrow(() -> invalid);
+        User user = forReset(req.email()).orElseThrow(() -> invalid);
         if (throttle.resetLocked(user.id())) {
             throw invalid;
         }

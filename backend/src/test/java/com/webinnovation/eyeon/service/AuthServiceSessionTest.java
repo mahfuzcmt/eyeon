@@ -145,4 +145,51 @@ class AuthServiceSessionTest {
         service.forgotPassword(new ForgotPasswordRequest(EMAIL));
         verify(sms).sendRaw(anyString(), anyString());
     }
+
+    private User withPhone(UUID id, String phone, String hash) {
+        return new User(id, orgId, id + "@x.test", phone, hash, "Parent", "ORG_USER", true, false, null,
+                Instant.now(), Instant.now());
+    }
+
+    @Test
+    void a_mobile_number_signs_in_the_account_whose_password_it_is() {
+        UUID other = UUID.randomUUID();
+        when(users.findByPhoneKey("1712345678")).thenReturn(java.util.List.of(
+                withPhone(other, "01712345678", "hash-other"), withPhone(userId, "+8801712345678", "hash")));
+        when(encoder.matches("right-password", "hash")).thenReturn(true);
+
+        // Past the password check: the next thing looked up is this user's organization.
+        assertEquals("ORG_NOT_FOUND", code(() -> service.login(new LoginRequest("01712-345678", "right-password"), IP)));
+        verify(throttle).loginSucceeded("tel:1712345678");
+        assertEquals("INVALID_CREDENTIALS", code(() -> service.login(new LoginRequest("01712345678", "wrong-password"), IP)));
+        verify(throttle).loginFailed("tel:1712345678", IP);
+    }
+
+    @Test
+    void a_number_and_password_that_fit_two_accounts_sign_in_nobody() {
+        when(users.findByPhoneKey("1712345678")).thenReturn(java.util.List.of(
+                withPhone(UUID.randomUUID(), "01712345678", "hash"), withPhone(userId, "01712345678", "hash")));
+        when(encoder.matches("same-password", "hash")).thenReturn(true);
+
+        assertEquals("INVALID_CREDENTIALS", code(() -> service.login(new LoginRequest("01712345678", "same-password"), IP)));
+    }
+
+    @Test
+    void something_that_is_not_a_number_or_an_email_is_refused_without_a_lookup() {
+        assertEquals("INVALID_CREDENTIALS", code(() -> service.login(new LoginRequest("rafi", "some-password"), IP)));
+        verify(users, never()).findByPhoneKey(anyString());
+    }
+
+    @Test
+    void a_reset_code_is_sent_for_a_mobile_number_only_when_one_account_has_it() {
+        when(throttle.allowResetSms(anyString())).thenReturn(true);
+        when(users.findByPhoneKey("1712345678")).thenReturn(java.util.List.of(
+                withPhone(UUID.randomUUID(), "01712345678", "h1"), withPhone(userId, "01712345678", "h2")));
+        service.forgotPassword(new ForgotPasswordRequest("01712345678"));
+        verify(sms, never()).sendRaw(anyString(), anyString());
+
+        when(users.findByPhoneKey("1812345678")).thenReturn(java.util.List.of(withPhone(userId, "01812345678", "h2")));
+        service.forgotPassword(new ForgotPasswordRequest("+880 1812-345678"));
+        verify(sms).sendRaw(org.mockito.ArgumentMatchers.eq("01812345678"), anyString());
+    }
 }

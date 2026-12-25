@@ -31,6 +31,14 @@ const BG = { dark: "#083B33", mid: "#0C5A4D", light: "#12806F" } as const;
 const GRID = 60;
 const GRID_LINES = Array.from({ length: 40 }, (_, i) => i * GRID);
 
+/** An email, or a mobile number (10 to 15 digits however it is written): the server accepts either. */
+function validId(id: string): boolean {
+  const v = id.trim();
+  if (v.includes("@")) return v.length >= 3;
+  const digits = v.replace(/\D/g, "").length;
+  return digits >= 10 && digits <= 15;
+}
+
 export default function Login() {
   const { status, signIn } = useAuth();
   const { t } = useI18n();
@@ -46,7 +54,7 @@ export default function Login() {
   async function submit() {
     if (busy) return;
     // The button stays tappable: a greyed-out button that does nothing gave no hint what was missing.
-    if (!email.includes("@") || password.length < 8) {
+    if (!validId(email) || password.length < 8) {
       setError(t("auth.fillBoth"));
       return;
     }
@@ -62,7 +70,7 @@ export default function Login() {
     }
   }
 
-  const ready = email.includes("@") && password.length >= 8;
+  const ready = validId(email) && password.length >= 8;
 
   return (
     <View style={styles.root}>
@@ -94,15 +102,15 @@ export default function Login() {
 
             <View style={styles.card}>
               <LabeledInput
-                label={t("auth.email")}
+                label={t("auth.emailOrPhone")}
                 value={email}
                 onChangeText={setEmail}
                 autoCapitalize="none"
                 autoCorrect={false}
                 keyboardType="email-address"
-                autoComplete="email"
+                autoComplete="username"
                 textContentType="username"
-                placeholder="you@example.com"
+                placeholder={t("auth.emailOrPhoneHint")}
                 editable={!busy}
                 returnKeyType="next"
                 submitBehavior="submit"

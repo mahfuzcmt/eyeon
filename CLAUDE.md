@@ -1144,6 +1144,8 @@ POST /auth/reset-password     { email, code, newPassword } → 204   (V16 passwo
 GET  /auth/me                 → { user, org }
 ```
 
+**Sign in with the mobile number (2026-12-26, branch `feature/login-with-mobile`, owner: "parents use their number, not an email").** The `email` field of `/auth/login`, `/auth/forgot-password` and `/auth/reset-password` takes the email **or the mobile number on the account** (`users.phone`); the field name is unchanged, so installed apps keep working. Anything without an "@" is a number (`service/LoginId`, pure): it is matched by its last 10 digits, so `01712-345678`, `8801712345678` and `+880 1712 345678` are one number however it was stored (`UserRepository.findByPhoneKey`, no migration). **Phone numbers are not unique:** on sign-in the password decides between accounts that share a number, and when number and password fit more than one account nobody is signed in; a reset code is sent only when exactly one active account has the number (the others use their email). The failed-attempt limit counts per number (`tel:<10 digits>`). Web login and forgot pages and the app's login screen say "Email or mobile number". **An account needs a phone number before its owner can use this** (Settings → Users; on production that day 1 of 8 active users had one), and app 1.0.5 and older refuse anything without an "@" on the phone itself, so the app needs the new build. Tests: `LoginIdTest`, `AuthServiceSessionTest`; the SQL expression was run once against the production database (read only). Not tried in a browser or on a phone.
+
 ### 8.2 Organizations & Users
 
 ```

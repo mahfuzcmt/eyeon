@@ -10,8 +10,9 @@ public final class AuthDtos {
 
     private AuthDtos() {}
 
+    /** {@code email} is the email or the mobile number on the account; the name is kept for apps already installed. */
     public record LoginRequest(
-            @NotBlank @Email String email,
+            @NotBlank @Size(max = 255) String email,
             @NotBlank @Size(min = 8) String password
     ) {}
 
@@ -22,10 +23,11 @@ public final class AuthDtos {
             @NotBlank @Size(min = 8, max = 128) String newPassword
     ) {}
 
-    public record ForgotPasswordRequest(@NotBlank @Email String email) {}
+    /** Email or mobile number, as for signing in. */
+    public record ForgotPasswordRequest(@NotBlank @Size(max = 255) String email) {}
 
     public record ResetPasswordRequest(
-            @NotBlank @Email String email,
+            @NotBlank @Size(max = 255) String email,
             @NotBlank @Size(min = 6, max = 6) String code,
             @NotBlank @Size(min = 8, max = 128) String newPassword
     ) {}

@@ -56,7 +56,7 @@ const STRINGS = {
   "auth.signIn": { en: "Sign in", bn: "সাইন ইন" },
   "auth.email": { en: "Email", bn: "ইমেইল" },
   "auth.password": { en: "Password", bn: "পাসওয়ার্ড" },
-  "auth.loginFailed": { en: "Invalid email or password", bn: "ভুল ইমেইল বা পাসওয়ার্ড" },
+  "auth.loginFailed": { en: "Wrong email / mobile number or password", bn: "ইমেইল / মোবাইল নম্বর বা পাসওয়ার্ড ভুল" },
   "auth.signOut": { en: "Sign out", bn: "সাইন আউট" },
   "auth.signOutConfirm": {
     en: "Sign out on this phone? You will not get alerts here until you sign in again.",
@@ -65,9 +65,11 @@ const STRINGS = {
   "auth.showPassword": { en: "Show password", bn: "পাসওয়ার্ড দেখান" },
   "auth.hidePassword": { en: "Hide password", bn: "পাসওয়ার্ড লুকান" },
   "auth.fillBoth": {
-    en: "Enter your email and your password (at least 8 characters).",
-    bn: "আপনার ইমেইল ও পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর) লিখুন।",
+    en: "Enter your email or mobile number, and your password (at least 8 characters).",
+    bn: "আপনার ইমেইল বা মোবাইল নম্বর এবং পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর) লিখুন।",
   },
+  "auth.emailOrPhone": { en: "Email or mobile number", bn: "ইমেইল বা মোবাইল নম্বর" },
+  "auth.emailOrPhoneHint": { en: "you@example.com or 01XXXXXXXXX", bn: "you@example.com বা 01XXXXXXXXX" },
   "auth.tagline": { en: "Keep an eye on them, wherever they are.", bn: "চোখে চোখে রাখুন, ও যেখানেই থাকুক।" },
   "auth.subtitle": { en: "Live location, safe-zone alerts and SOS for your family", bn: "লাইভ লোকেশন, সেফ জোন অ্যালার্ট ও SOS — আপনার পরিবারের জন্য" },
 

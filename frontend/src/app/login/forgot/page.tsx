@@ -83,15 +83,19 @@ export default function ForgotPasswordPage() {
               <form onSubmit={onRequest} className="space-y-5">
                 <div>
                   <label htmlFor="email" className="mb-1.5 block text-[14px] font-semibold uppercase tracking-wide text-ink-600">
-                    {t("auth.email")}
+                    {t("auth.emailOrPhone")}
                   </label>
                   <input
                     id="email"
-                    type="email"
-                    autoComplete="email"
+                    type="text"
+                    inputMode="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    autoComplete="username"
                     required
                     className="input h-10 text-[15px]"
-                    placeholder="you@example.com"
+                    placeholder={t("auth.emailOrPhoneHint")}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     disabled={submitting}
