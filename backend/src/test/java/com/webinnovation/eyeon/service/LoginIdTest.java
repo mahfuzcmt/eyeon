@@ -26,6 +26,16 @@ class LoginIdTest {
     }
 
     @Test
+    void a_number_to_save_on_an_account_is_digits_with_the_usual_punctuation() {
+        assertTrue(LoginId.validPhone("01712345678"));
+        assertTrue(LoginId.validPhone("+880 1712-345678"));
+        assertFalse(LoginId.validPhone("0171234"));
+        assertFalse(LoginId.validPhone("call 01712345678"));
+        assertFalse(LoginId.validPhone("parent@x.test"));
+        assertFalse(LoginId.validPhone(null));
+    }
+
+    @Test
     void an_at_sign_makes_it_an_email() {
         assertFalse(LoginId.isPhone("parent@x.test"));
         assertTrue(LoginId.isPhone("01712345678"));

@@ -70,14 +70,15 @@ export default function UserEditScreen() {
 
   async function save() {
     setError(null);
-    if (isNew && !EMAIL.test(email.trim())) return setError(t("usr.errEmail"));
+    if (isNew && email.trim() && !EMAIL.test(email.trim())) return setError(t("usr.errEmail"));
+    if (isNew && !email.trim() && !phone.trim()) return setError(t("usr.errEmailOrPhone"));
     if (!fullName.trim()) return setError(t("usr.errName"));
     if ((isNew || password) && password.length < 8) return setError(t("acct.tooShort"));
     setBusy("save");
     try {
       if (isNew) {
         const created = await createOrgUser({
-          email: email.trim(),
+          email: email.trim() || undefined,
           fullName: fullName.trim(),
           phone: phone.trim() || undefined,
           role,
@@ -130,17 +131,20 @@ export default function UserEditScreen() {
   return (
     <FormScreen title={isNew ? t("usr.add") : t("usr.edit")}>
       <Panel>
-        <Field
-          label={t("usr.email")}
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-          editable={isNew}
-        />
+        {/* A user without an email signs in with the mobile number; the server then sends the number here. */}
+        {isNew || email.includes("@") ? (
+          <Field
+            label={t(isNew ? "usr.emailOptional" : "usr.email")}
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={isNew}
+          />
+        ) : null}
         <Field label={t("usr.fullName")} value={fullName} onChangeText={setFullName} />
-        <Field label={t("usr.phone")} value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="+8801XXXXXXXXX" />
+        <Field label={t("usr.phone")} value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="01XXXXXXXXX" />
         <Hint>{t("usr.phoneHint")}</Hint>
       </Panel>
 

@@ -36,6 +36,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.webinnovation.eyeon.service.LoginId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -104,18 +105,25 @@ public class OrgController {
         requireAdmin();
         UUID orgId = TenantContext.requireOrgId();
 
-        if (userRepo.findByEmail(body.email()).isPresent()) {
+        // An email, a mobile number, or both: whichever the person will sign in with.
+        String email = body.email() == null || body.email().isBlank() ? null : body.email().trim();
+        String phone = body.phone() == null || body.phone().isBlank() ? null : body.phone().trim();
+        if (email == null && phone == null) {
+            throw new DomainException("EMAIL_OR_PHONE_REQUIRED", "Give an email or a mobile number");
+        }
+        if (email != null && userRepo.findByEmail(email).isPresent()) {
             throw new DomainException("EMAIL_TAKEN", "Email already in use");
         }
+        if (phone != null) requireFreePhone(phone, null);
         String role = normalizeRole(body.role());
         requireMayGrant(role);
-        UUID id = userRepo.createInOrg(orgId, body.email(), body.phone(),
+        UUID id = userRepo.createInOrg(orgId, email, phone,
                 passwordEncoder.encode(body.password()), body.fullName(), role);
         User created = userRepo.findById(id).orElseThrow();
 
         liveAudience.invalidate(TenantContext.requireOrgId());
         audit.record("USER_CREATE", "user", id.toString(),
-                Map.of("email", body.email(), "role", role));
+                Map.of("email", created.loginName(), "role", role));
         return ResponseEntity.status(HttpStatus.CREATED).body(UserView.of(created));
     }
 
@@ -140,7 +148,17 @@ public class OrgController {
             }
             requireMayGrant(role);
         }
-        userRepo.update(id, orgId, body.fullName(), body.phone(), role, body.isActive());
+        if (body.phone() != null) {
+            String phone = body.phone().trim();
+            if (phone.isEmpty()) {
+                if (existing.email() == null) {
+                    throw new DomainException("PHONE_REQUIRED", "This user signs in with the mobile number; it cannot be removed");
+                }
+            } else if (!java.util.Objects.equals(LoginId.phoneKey(phone), LoginId.phoneKey(existing.phone()))) {
+                requireFreePhone(phone, id);
+            }
+        }
+        userRepo.update(id, orgId, body.fullName(), body.phone() == null ? null : body.phone().trim(), role, body.isActive());
 
         if (body.password() != null && !body.password().isBlank()) {
             if (body.password().length() < 8) {
@@ -161,6 +179,20 @@ public class OrgController {
                 Map.of("fields", nonNullFields(body), "passwordChanged",
                         body.password() != null && !body.password().isBlank()));
         return UserView.of(updated);
+    }
+
+    /**
+     * A mobile number is something a person signs in with, so a new or changed one must be a real
+     * number and not already on another account (in any organization: sign-in is not per organization).
+     */
+    private void requireFreePhone(String phone, UUID self) {
+        if (!LoginId.validPhone(phone)) {
+            throw new DomainException("INVALID_PHONE", "Enter the mobile number with 10 to 15 digits, for example 01712345678");
+        }
+        boolean taken = userRepo.findByPhoneKey(LoginId.phoneKey(phone)).stream().anyMatch(u -> !u.id().equals(self));
+        if (taken) {
+            throw new DomainException("PHONE_TAKEN", "This mobile number is already used by another user");
+        }
     }
 
     @DeleteMapping("/me/users/{id}")
@@ -308,7 +340,7 @@ public class OrgController {
                     .filter(u -> assignedUserIds.contains(u.id()))
                     .map(u -> Map.<String, Object>of(
                             "id", u.id(),
-                            "email", u.email(),
+                            "email", u.loginName(),
                             "fullName", u.fullName() != null ? u.fullName() : ""))
                     .toList();
 

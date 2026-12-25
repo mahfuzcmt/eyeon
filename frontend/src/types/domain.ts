@@ -44,7 +44,8 @@ export interface UserDetail {
 }
 
 export interface UserCreate {
-  email: string;
+  /** Optional since V40: a user needs an email or a mobile number. */
+  email?: string;
   phone?: string;
   fullName: string;
   role: UserRole;

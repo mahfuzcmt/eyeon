@@ -231,8 +231,11 @@ function UserDialog({
         if (password.length < 8) {
           throw new Error(t("users.passwordTooShort"));
         }
+        if (!email.trim() && !phone.trim()) {
+          throw new Error(t("users.emailOrPhone"));
+        }
         await onCreate({
-          email: email.trim(),
+          email: email.trim() || undefined,
           fullName: fullName.trim(),
           phone: phone.trim() || undefined,
           role,
@@ -275,16 +278,18 @@ function UserDialog({
           </button>
         </div>
 
-        <Field label={t("users.email")}>
-          <input
-            type="email"
-            className="input"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            disabled={!isNew}
-            required
-          />
-        </Field>
+        {/* A user without an email signs in with the mobile number; the server then sends the number here. */}
+        {(isNew || email.includes("@")) && (
+          <Field label={isNew ? t("users.emailOptional") : t("users.email")}>
+            <input
+              type="email"
+              className="input"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              disabled={!isNew}
+            />
+          </Field>
+        )}
 
         <Field label={t("users.fullName")}>
           <input
@@ -300,9 +305,11 @@ function UserDialog({
           <input
             type="tel"
             className="input"
+            placeholder="01XXXXXXXXX"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
           />
+          <p className="mt-1 text-[13px] text-ink-500">{t("users.phoneSignIn")}</p>
         </Field>
 
         <Field label={t("users.role")}>

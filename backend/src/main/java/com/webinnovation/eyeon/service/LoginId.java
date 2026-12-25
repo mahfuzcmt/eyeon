@@ -26,6 +26,11 @@ public final class LoginId {
         return digits.substring(digits.length() - KEY_DIGITS);
     }
 
+    /** A mobile number as a person writes it: digits with an optional +, spaces, dashes or brackets. */
+    public static boolean validPhone(String phone) {
+        return phone != null && phone.trim().matches("\\+?[0-9 ()-]{10,20}") && phoneKey(phone) != null;
+    }
+
     /** One key per account identifier for the failed-attempt limit, however the number was typed. */
     public static String throttleKey(String identifier) {
         String id = identifier == null ? "" : identifier.trim();

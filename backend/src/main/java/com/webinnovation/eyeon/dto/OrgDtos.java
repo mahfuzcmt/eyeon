@@ -68,14 +68,15 @@ public final class OrgDtos {
 
         public static UserView of(User u, int assignedDeviceCount) {
             return new UserView(
-                    u.id(), u.orgId(), u.email(), u.phone(), u.fullName(),
+                    u.id(), u.orgId(), u.loginName(), u.phone(), u.fullName(),
                     u.role(), u.isActive(), u.seeAllDevices(), assignedDeviceCount,
                     u.lastLoginAt(), u.createdAt());
         }
     }
 
+    /** An email, a mobile number, or both: at least one, checked in the controller. */
     public record UserCreate(
-            @NotBlank @Email String email,
+            @Email @Size(max = 255) String email,
             String phone,
             @NotBlank String fullName,
             @NotBlank String role,

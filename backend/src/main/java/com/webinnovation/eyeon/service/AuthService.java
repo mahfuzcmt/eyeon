@@ -93,12 +93,12 @@ public class AuthService {
 
         // login happens before TenantContext is set on the request — pass actor explicitly
         audit.recordFor(user.orgId(), user.id(), "AUTH_LOGIN", "user", user.id().toString(),
-                java.util.Map.of("email", user.email()));
+                java.util.Map.of("email", user.loginName()));
 
         return new LoginResponse(
                 tokens.accessToken(),
                 tokens.refreshToken(),
-                new UserSummary(user.id(), user.email(), user.fullName(), user.role(), user.orgId()),
+                new UserSummary(user.id(), user.loginName(), user.fullName(), user.role(), user.orgId()),
                 new OrgSummary(org.id(), org.name(), org.slug(), org.planTier(), org.locale(), org.timezone(),
                         org.googleMapsApiKey())
         );

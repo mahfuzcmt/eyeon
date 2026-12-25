@@ -76,6 +76,6 @@ public class AuthController {
         }
         User u = userRepo.findById(userId)
                 .orElseThrow(() -> new NotFoundException("user", userId.toString()));
-        return new UserSummary(u.id(), u.email(), u.fullName(), u.role(), u.orgId());
+        return new UserSummary(u.id(), u.loginName(), u.fullName(), u.role(), u.orgId());
     }
 }
