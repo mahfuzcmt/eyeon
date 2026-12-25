@@ -62,6 +62,12 @@ const STRINGS = {
     en: "Sign out on this phone? You will not get alerts here until you sign in again.",
     bn: "এই ফোন থেকে সাইন আউট করবেন? আবার সাইন ইন না করা পর্যন্ত এখানে অ্যালার্ট আসবে না।",
   },
+  "auth.showPassword": { en: "Show password", bn: "পাসওয়ার্ড দেখান" },
+  "auth.hidePassword": { en: "Hide password", bn: "পাসওয়ার্ড লুকান" },
+  "auth.fillBoth": {
+    en: "Enter your email and your password (at least 8 characters).",
+    bn: "আপনার ইমেইল ও পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর) লিখুন।",
+  },
   "auth.tagline": { en: "Keep an eye on them, wherever they are.", bn: "চোখে চোখে রাখুন, ও যেখানেই থাকুক।" },
   "auth.subtitle": { en: "Live location, safe-zone alerts and SOS for your family", bn: "লাইভ লোকেশন, সেফ জোন অ্যালার্ট ও SOS — আপনার পরিবারের জন্য" },
 

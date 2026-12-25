@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { forwardRef, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +13,7 @@ import {
   type TextInputProps,
 } from "react-native";
 import { Redirect } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "@/auth/AuthContext";
 import { extractError } from "@/api/client";
@@ -37,10 +38,19 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const passwordRef = useRef<TextInput>(null);
 
   if (status === "authed") return <Redirect href="/(tabs)/map" />;
 
   async function submit() {
+    if (busy) return;
+    // The button stays tappable: a greyed-out button that does nothing gave no hint what was missing.
+    if (!email.includes("@") || password.length < 8) {
+      setError(t("auth.fillBoth"));
+      return;
+    }
+    Keyboard.dismiss();
     setError(null);
     setBusy(true);
     try {
@@ -52,21 +62,31 @@ export default function Login() {
     }
   }
 
-  const canSubmit = email.includes("@") && password.length >= 8 && !busy;
+  const ready = email.includes("@") && password.length >= 8;
 
   return (
     <View style={styles.root}>
       <Background />
+      {/*
+        Around the whole screen, so its frame starts at the top of the window and the padding it adds
+        is exactly the keyboard's height. On Android too: since the app draws edge to edge (Expo SDK
+        54) the window is no longer resized for the keyboard, which then covered the password field
+        and the Sign in button with nothing to scroll. Where a phone does resize the window, the
+        keyboard no longer overlaps this view and no padding is added.
+      */}
+      <KeyboardAvoidingView behavior="padding" style={styles.flex}>
       <SafeAreaView style={styles.safe}>
         <View style={styles.header}>
           <Logo />
           <LanguageToggle />
         </View>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={styles.flex}
-        >
-          <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <View style={styles.flex}>
+          <ScrollView
+            contentContainerStyle={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}
+          >
             <View style={styles.titleBlock}>
               <Text style={styles.title}>{t("auth.signIn")}</Text>
               <Text style={styles.subtitle}>{t("auth.subtitle")}</Text>
@@ -78,20 +98,41 @@ export default function Login() {
                 value={email}
                 onChangeText={setEmail}
                 autoCapitalize="none"
+                autoCorrect={false}
                 keyboardType="email-address"
                 autoComplete="email"
+                textContentType="username"
                 placeholder="you@example.com"
                 editable={!busy}
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => passwordRef.current?.focus()}
               />
               <LabeledInput
                 label={t("auth.password")}
                 value={password}
                 onChangeText={setPassword}
-                secureTextEntry
+                ref={passwordRef}
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
                 autoComplete="password"
+                textContentType="password"
                 placeholder="••••••••"
                 editable={!busy}
-                onSubmitEditing={() => canSubmit && submit()}
+                returnKeyType="go"
+                onSubmitEditing={submit}
+                right={
+                  <Pressable
+                    onPress={() => setShowPassword((v) => !v)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t(showPassword ? "auth.hidePassword" : "auth.showPassword")}
+                    hitSlop={8}
+                    style={styles.eye}
+                  >
+                    <Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={22} color="#52625F" />
+                  </Pressable>
+                }
               />
               {error ? (
                 <View style={styles.errorBox}>
@@ -100,11 +141,11 @@ export default function Login() {
               ) : null}
               <Pressable
                 onPress={submit}
-                disabled={!canSubmit}
+                disabled={busy}
                 accessibilityRole="button"
                 style={({ pressed }) => [
                   styles.btn,
-                  !canSubmit && !busy && { opacity: 0.5 },
+                  !ready && !busy && { opacity: 0.6 },
                   pressed && { backgroundColor: colors.brandDim },
                 ]}
               >
@@ -127,28 +168,35 @@ export default function Login() {
 
             <Text style={styles.tagline}>{t("auth.tagline")}</Text>
           </ScrollView>
-        </KeyboardAvoidingView>
+        </View>
       </SafeAreaView>
+      </KeyboardAvoidingView>
     </View>
   );
 }
 
-function LabeledInput(props: TextInputProps & { label: string }) {
-  const { label, ...rest } = props;
-  const [focused, setFocused] = useState(false);
-  return (
-    <View style={styles.fieldWrap}>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        placeholderTextColor={colors.textFaint}
-        style={[styles.input, focused && styles.inputFocused]}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        {...rest}
-      />
-    </View>
-  );
-}
+const LabeledInput = forwardRef<TextInput, TextInputProps & { label: string; right?: ReactNode }>(
+  function LabeledInput(props, ref) {
+    const { label, right, ...rest } = props;
+    const [focused, setFocused] = useState(false);
+    return (
+      <View style={styles.fieldWrap}>
+        <Text style={styles.label}>{label}</Text>
+        <View>
+          <TextInput
+            ref={ref}
+            placeholderTextColor={colors.textFaint}
+            style={[styles.input, right ? styles.inputWithRight : null, focused && styles.inputFocused]}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            {...rest}
+          />
+          {right}
+        </View>
+      </View>
+    );
+  },
+);
 
 /** Eye-with-pin lockup like the web's EyeOnLogoInline: the pin from the app icon, "Eye" white, "On" yellow. */
 function Logo() {
@@ -228,6 +276,8 @@ const styles = StyleSheet.create({
     color: "#1C2B28",
     fontSize: 16,
   },
+  inputWithRight: { paddingRight: 48 },
+  eye: { position: "absolute", right: 0, top: 0, bottom: 0, width: 48, alignItems: "center", justifyContent: "center" },
   inputFocused: { borderColor: colors.brand, borderWidth: 2 },
   errorBox: {
     borderWidth: 1,
