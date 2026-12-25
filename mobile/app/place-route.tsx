@@ -35,10 +35,17 @@ import type {
 
 /**
  * The usual routes to and from one trusted place (same as the web "Usual route" dialog): several
- * each way, each with a name, its own days and hours and an alert level. The carer taps the other
- * end and a few turns, or picks a trip the person really made; the place is always the end of
- * "to" and the start of "from". During a route's hours the server tells the owner when the person
- * takes another way for two minutes, or sets off and never gets onto it.
+ * each way, each with a name, its own days and hours and an alert level. The place is always the
+ * end of "to" and the start of "from". During a route's hours the server tells the owner when the
+ * person takes another way for two minutes, or sets off and never gets onto it.
+ *
+ * Three steps, so nobody has to draw (2026-12-26, owner: "hard to draw"):
+ *   1 Where - pick the other trusted place and the road between the two is drawn at once, or use a
+ *     trip the person already made (looked up by itself for the last week);
+ *   2 Road  - look at the line; a tap adds a point it should pass through. Tapping the whole road by
+ *     hand still works when the other end is not a saved place;
+ *   3 When  - days and hours, and for a new route a tick to watch the way back on the same road.
+ * Alert level, stop time, extra roads and width keep their defaults under "More options".
  */
 
 const DIRECTIONS: RouteDirection[] = ["TO", "FROM"];
@@ -75,6 +82,16 @@ function dhakaDay(back: number): string {
 const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
 const digits = (v: number | string, bn: boolean) => (bn ? String(v).replace(/\d/g, (d) => BN_DIGITS[Number(d)]) : String(v));
 const toLngLat = (pts: LatLng[]): [number, number][] => pts.map((p) => [p.lng, p.lat]);
+const sameSpot = (a: LatLng, b: LatLng) => Math.abs(a.lat - b.lat) < 1e-6 && Math.abs(a.lng - b.lng) < 1e-6;
+/** Metres between two points (flat approximation, fine for a city). */
+function distM(a: LatLng, b: LatLng): number {
+  const north = (b.lat - a.lat) * 111_320;
+  const east = (b.lng - a.lng) * 111_320 * Math.cos((a.lat * Math.PI) / 180);
+  return Math.hypot(north, east);
+}
+const zoomFor = (metres: number) => (metres < 800 ? 16 : metres < 2000 ? 15 : metres < 5000 ? 14 : metres < 12000 ? 13 : 12);
+type Step = 1 | 2 | 3;
+const STEPS: Step[] = [1, 2, 3];
 
 export default function PlaceRouteScreen() {
   const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
@@ -113,7 +130,18 @@ export default function PlaceRouteScreen() {
   const [histBack, setHistBack] = useState(0);
   const [trips, setTrips] = useState<RouteCandidate[] | null>(null);
   const [finding, setFinding] = useState(false);
+  const [step, setStep] = useState<Step>(1);
+  const [more, setMore] = useState(false);
+  /** New route only: also save the same road the other way. */
+  const [alsoBack, setAlsoBack] = useState(false);
+  /** The last week is being searched for a trip by itself. */
+  const [looking, setLooking] = useState(false);
+  /** That search found nothing (as opposed to the one day searched by hand). */
+  const [weekEmpty, setWeekEmpty] = useState(false);
   const snapSeq = useRef(0);
+  const findSeq = useRef(0);
+  /** The far end of the road was put there by choosing a place, so choosing another one replaces it. */
+  const autoEnd = useRef(false);
   /** Set when the line was copied (other direction, past trip): keep it exactly, do not ask the road service. */
   const skipSnap = useRef(false);
 
@@ -172,18 +200,22 @@ export default function PlaceRouteScreen() {
   }, [inDirection]);
 
   /** Hours for a route that has none yet: around the place's expected time when it has one. */
-  const defaultHours = useCallback((): { days: number[]; from: string; to: string } => {
-    const kind = direction === "TO" ? "ARRIVE_BY" : "LEAVE_BY";
-    const s = schedules.find((x) => x.kind === kind && x.active);
-    if (s) {
-      return direction === "TO"
-        ? { days: s.weekdays, from: shift(s.time, -60), to: shift(s.time, 30) }
-        : { days: s.weekdays, from: shift(s.time, -30), to: shift(s.time, 120) };
-    }
-    return direction === "TO"
-      ? { days: SCHOOL_DAYS, from: "07:00", to: "09:00" }
-      : { days: SCHOOL_DAYS, from: "12:00", to: "15:00" };
-  }, [direction, schedules]);
+  const hoursFor = useCallback(
+    (dir: RouteDirection): { days: number[]; from: string; to: string } => {
+      const kind = dir === "TO" ? "ARRIVE_BY" : "LEAVE_BY";
+      const s = schedules.find((x) => x.kind === kind && x.active);
+      if (s) {
+        return dir === "TO"
+          ? { days: s.weekdays, from: shift(s.time, -60), to: shift(s.time, 30) }
+          : { days: s.weekdays, from: shift(s.time, -30), to: shift(s.time, 120) };
+      }
+      return dir === "TO"
+        ? { days: SCHOOL_DAYS, from: "07:00", to: "09:00" }
+        : { days: SCHOOL_DAYS, from: "12:00", to: "15:00" };
+    },
+    [schedules],
+  );
+  const defaultHours = useCallback(() => hoursFor(direction), [hoursFor, direction]);
 
   // Choosing a route (or reloading) starts the form from what is saved for it.
   useEffect(() => {
@@ -231,8 +263,40 @@ export default function PlaceRouteScreen() {
     }
     setLineIdx(0);
     setTrips(null);
+    setWeekEmpty(false);
     setDirty(false);
+    autoEnd.current = false;
+    // A saved route opens on its road; a new one starts by asking where.
+    setStep(r ? 2 : 1);
+    setMore(false);
+    setAlsoBack(false);
   }, [saved, selectedId, defaultHours]);
+
+  // A new route: look through the last week for a trip the person already made, newest day first.
+  useEffect(() => {
+    if (loading || selectedId !== "new" || !histImei || !id) return;
+    const seq = ++findSeq.current;
+    setLooking(true);
+    void (async () => {
+      try {
+        for (let back = 0; back < HISTORY_DAYS; back++) {
+          const found = await routesFromHistory(id, histImei, dhakaDay(back), direction);
+          if (seq !== findSeq.current) return;
+          if (found.length > 0) {
+            setHistBack(back);
+            setTrips(found);
+            return;
+          }
+        }
+        setTrips([]);
+        setWeekEmpty(true);
+      } catch {
+        // Not worth an error message: the search by hand below still works.
+      } finally {
+        if (seq === findSeq.current) setLooking(false);
+      }
+    })();
+  }, [loading, selectedId, histImei, direction, id]);
 
   // Snap the edited points to the roads; a newer edit wins over a slower answer.
   useEffect(() => {
@@ -337,11 +401,16 @@ export default function PlaceRouteScreen() {
     setSnap({ path: c.path, lengthM: c.lengthM, roads: true });
     setDirty(true);
     const mid = c.path[Math.floor(c.path.length / 2)];
-    if (mid) setCenter({ lat: mid.lat, lng: mid.lng, zoom: 14, nonce: Date.now() });
+    if (mid) setCenter({ lat: mid.lat, lng: mid.lng, zoom: zoomFor(c.lengthM), nonce: Date.now() });
+    autoEnd.current = false;
+    setStep(2);
   };
 
   const findTrips = async () => {
     if (!histImei) return;
+    findSeq.current++;
+    setLooking(false);
+    setWeekEmpty(false);
     setFinding(true);
     setError(null);
     try {
@@ -354,6 +423,42 @@ export default function PlaceRouteScreen() {
   };
 
   const otherPlace = places.find((p) => p.id === otherId) ?? null;
+  /** On a way back the chosen place is the last point; a tapped point belongs before it. */
+  const pinnedEnd =
+    direction === "FROM" && !!otherPlace?.center && taps.length > 0 && sameSpot(taps[taps.length - 1], otherPlace.center);
+
+  const addTap = (p: LatLng) => {
+    if (taps.length >= MAX_TAPS) return;
+    edit(pinnedEnd ? [...taps.slice(0, -1), p, taps[taps.length - 1]] : [...taps, p]);
+  };
+  const undoTap = () => {
+    edit(pinnedEnd && taps.length > 1 ? [...taps.slice(0, -2), taps[taps.length - 1]] : taps.slice(0, -1));
+  };
+  /** Start again: back to the road between the two places when one is chosen, else nothing. */
+  const clearTaps = () => {
+    const end = lineIdx === 0 ? otherPlace?.center ?? null : null;
+    autoEnd.current = !!end;
+    edit(end ? [end] : []);
+  };
+
+  /** Choosing the other place draws the road between the two at once. */
+  const pickOther = (p: GeofenceView | null) => {
+    setOtherId(p?.id ?? "");
+    if (lineIdx !== 0) return;
+    if (p?.center && anchor && (taps.length === 0 || autoEnd.current)) {
+      autoEnd.current = true;
+      edit([p.center]);
+      setCenter({
+        lat: (p.center.lat + anchor.lat) / 2,
+        lng: (p.center.lng + anchor.lng) / 2,
+        zoom: zoomFor(distM(p.center, anchor) * 1.3),
+        nonce: Date.now(),
+      });
+    } else if (!p && autoEnd.current) {
+      autoEnd.current = false;
+      edit([]);
+    }
+  };
   const title = (d: RouteDirection) => t(`route.${d}` as StringKey).replace("{place}", placeName);
   /** What a route is called when the carer gave it no name. */
   const autoName = otherPlace
@@ -378,6 +483,7 @@ export default function PlaceRouteScreen() {
       setError(t("route.timeOrder"));
       return;
     }
+    const wantBack = alsoBack && !current;
     setBusy(true);
     setError(null);
     try {
@@ -399,9 +505,40 @@ export default function PlaceRouteScreen() {
         timeTo,
         severity: level,
       });
+      // The same road the other way, in the hours that direction usually has. A failure here does
+      // not undo the route that was just saved.
+      let backError: string | null = null;
+      if (wantBack) {
+        const back: RouteDirection = direction === "TO" ? "FROM" : "TO";
+        const hours = hoursFor(back);
+        try {
+          await savePlaceRoute(id, null, {
+            direction: back,
+            name: otherPlace
+              ? back === "TO"
+                ? `${otherPlace.name} → ${placeName}`
+                : `${placeName} → ${otherPlace.name}`
+              : title(back),
+            mode,
+            waypoints: [...withAnchor(main.taps)].reverse(),
+            path: [...main.snap.path].reverse(),
+            widthM: width,
+            stopMinutes: stopMin || null,
+            alternatives: [],
+            otherGeofenceId: otherId || null,
+            weekdays: days,
+            timeFrom: hours.from,
+            timeTo: hours.to,
+            severity: level,
+          });
+        } catch (e) {
+          backError = t("route.backFailed").replace("{error}", extractError(e).message);
+        }
+      }
       setDirty(false);
       setSelectedId(r.id);
       await load();
+      if (backError) setError(backError);
     } catch (e) {
       setError(extractError(e).message);
     } finally {
@@ -438,6 +575,9 @@ export default function PlaceRouteScreen() {
   // The main road must be drawn; an extra road left empty is simply not saved.
   const mainDrawn = lineIdx === 0 ? !!snap && taps.length > 0 : !!drafts[0]?.snap && drafts[0].taps.length > 0;
   const canSave = !busy && !snapping && mainDrawn;
+  /** A route the other way between the same two places already exists: nothing to add on saving. */
+  const hasMirror = saved.some((r) => r.direction !== direction && (r.otherGeofenceId ?? "") === otherId);
+  const backHours = hoursFor(direction === "TO" ? "FROM" : "TO");
   const dayNames = (list: number[]) => WEEK.filter((d) => list.includes(d)).map((d) => t(`day.${d}` as StringKey)).join(" ");
   const toggleDay = (d: number) => setDays((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
   const dayLabel = (back: number) =>
@@ -503,7 +643,26 @@ export default function PlaceRouteScreen() {
         </ScrollView>
       ) : null}
 
-      <View style={{ height: Math.max(240, height * 0.36) }}>
+      <View style={styles.steps}>
+        {STEPS.map((n) => {
+          const on = n === step;
+          return (
+            <Pressable
+              key={n}
+              onPress={() => setStep(n)}
+              style={[styles.step, on && styles.stepOn]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+            >
+              <Text style={[styles.stepText, on && styles.stepTextOn]} numberOfLines={1}>
+                {digits(n, bn)}. {t(`route.step${n}` as StringKey)}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <View style={{ height: Math.max(220, height * 0.32) }}>
         <WebMap
           center={center}
           circle={circle}
@@ -512,7 +671,8 @@ export default function PlaceRouteScreen() {
           routePieces={otherRoads}
           pins={taps}
           onMapPress={(p) => {
-            if (taps.length < MAX_TAPS) edit([...taps, p]);
+            // Not while choosing days and hours: a stray touch there would bend the road unseen.
+            if (step !== 3) addTap(p);
           }}
         />
         {(snapping || loading) && (
@@ -522,222 +682,302 @@ export default function PlaceRouteScreen() {
         )}
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.hint}>{t("route.hint")}</Text>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {step === 1 ? (
+          <>
+            <Text style={styles.hint}>{t(places.length > 0 ? "route.pickHint" : "route.hint")}</Text>
 
-        <Field label={t("route.name")} value={routeName} onChangeText={setRouteName} placeholder={autoName} maxLength={80} />
+            <Text style={styles.label}>{t(direction === "TO" ? "route.otherTO" : "route.otherFROM")}</Text>
+            <View style={styles.chips}>
+              {places.map((p) => (
+                <Chip key={p.id} label={p.name} active={otherId === p.id} onPress={() => pickOther(p)} />
+              ))}
+              <Chip label={t("route.otherNone")} active={otherId === ""} onPress={() => pickOther(null)} />
+            </View>
+            {otherId === "" && places.length > 0 ? <Text style={styles.hint}>{t("route.hint")}</Text> : null}
+            {direction === "TO" && otherId !== "" ? <Text style={styles.hint}>{t("route.otherHint")}</Text> : null}
 
-        <Text style={styles.label}>{t(direction === "TO" ? "route.otherTO" : "route.otherFROM")}</Text>
-        <View style={styles.chips}>
-          <Chip label={t("route.otherNone")} active={otherId === ""} onPress={() => setOtherId("")} />
-          {places.map((p) => (
-            <Chip key={p.id} label={p.name} active={otherId === p.id} onPress={() => setOtherId(p.id)} />
-          ))}
-        </View>
-        {direction === "TO" ? <Text style={styles.hint}>{t("route.otherHint")}</Text> : null}
-
-        <Text style={styles.label}>{t("route.days")}</Text>
-        <View style={styles.chips}>
-          {WEEK.map((d) => (
-            <Chip key={d} label={t(`day.${d}` as StringKey)} active={days.includes(d)} onPress={() => toggleDay(d)} />
-          ))}
-        </View>
-        <View style={styles.times}>
-          <View style={{ flex: 1 }}>
-            <ClockTimePicker value={timeFrom} onChange={setTimeFrom} bn={bn} label={t("route.from")} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <ClockTimePicker value={timeTo} onChange={setTimeTo} bn={bn} label={t("route.until")} />
-          </View>
-        </View>
-        <Text style={styles.hint}>
-          {t(direction === "TO" ? "route.whenOwnTO" : "route.whenOwnFROM").replace("{place}", placeName)}
-        </Text>
-        {current && !current.weekdays ? <Text style={styles.warn}>{t("route.legacy")}</Text> : null}
-
-        <Text style={styles.label}>{t("route.level")}</Text>
-        <View style={styles.chips}>
-          {LEVELS.map((l) => {
-            const on = level === l;
-            return (
-              <Pressable
-                key={l}
-                onPress={() => setLevel(l)}
-                style={[styles.level, on && { backgroundColor: LEVEL_COLOR[l], borderColor: LEVEL_COLOR[l] }]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-              >
-                <Text style={[styles.levelText, on && { color: "#FFFFFF" }]}>{t(`alc.sev.${l}` as StringKey)}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <Text style={styles.hint}>{t(`route.level.${level}` as StringKey)}</Text>
-
-        <Text style={styles.label}>{t("route.stop")}</Text>
-        <View style={styles.chips}>
-          {STOPS.map((m) => (
-            <Chip
-              key={m}
-              label={m === 0 ? t("route.stopOff") : t("route.stopMin").replace("{n}", digits(m, bn))}
-              active={stopMin === m}
-              onPress={() => setStopMin(m)}
-            />
-          ))}
-        </View>
-        <Text style={styles.hint}>{t("route.stopHint")}</Text>
-
-        <Text style={styles.label}>{t("route.roads")}</Text>
-        <View style={styles.chips}>
-          {drafts.map((_, i) => (
-            <Chip
-              key={i}
-              label={i === 0 ? t("route.roadMain") : t("route.roadOther").replace("{n}", digits(i, bn))}
-              active={lineIdx === i}
-              onPress={() => showLine(i)}
-            />
-          ))}
-          {drafts.length < MAX_LINES ? (
-            <Chip label={`+ ${t("route.roadAdd")}`} active={false} onPress={() => showLine(drafts.length)} />
-          ) : null}
-        </View>
-        {lineIdx > 0 ? (
-          <Pressable onPress={removeLine} style={styles.action} accessibilityRole="button">
-            <Ionicons name="trash-outline" size={20} color={colors.danger} />
-            <Text style={[styles.actionText, { color: colors.danger }]}>{t("route.roadRemove")}</Text>
-          </Pressable>
+            <View style={styles.history}>
+              <Text style={styles.historyTitle}>{t("route.history")}</Text>
+              {people.length === 0 ? (
+                <Text style={styles.summary}>{t("route.historyNobody")}</Text>
+              ) : (
+                <>
+                  {looking ? <Text style={styles.hint}>{t("route.looking")}</Text> : null}
+                  {(trips ?? []).map((c) => (
+                    <View key={c.from} style={styles.trip}>
+                      <Text style={styles.tripText}>
+                        {dayLabel(histBack)} · {fmtTime(c.from, bn)} – {fmtTime(c.to, bn)} ·{" "}
+                        {t("route.tripKm").replace("{km}", digits(Math.round(c.lengthM / 100) / 10, bn))}
+                      </Text>
+                      <Pressable onPress={() => applyTrip(c)} style={styles.tripUse} accessibilityRole="button">
+                        <Text style={styles.tripUseText}>{t("route.useTrip")}</Text>
+                      </Pressable>
+                    </View>
+                  ))}
+                  {trips && trips.length === 0 ? (
+                    <Text style={styles.summary}>{t(weekEmpty ? "route.noTrips7" : "route.noTrips")}</Text>
+                  ) : null}
+                  <Text style={styles.hint}>{t("route.historyHint")}</Text>
+                  {people.length > 1 ? (
+                    <View style={styles.chips}>
+                      {people.map((p) => (
+                        <Chip
+                          key={p.imei}
+                          label={p.name}
+                          active={histImei === p.imei}
+                          onPress={() => {
+                            setHistImei(p.imei);
+                            setTrips(null);
+                          }}
+                        />
+                      ))}
+                    </View>
+                  ) : null}
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.daysRow}>
+                    {Array.from({ length: HISTORY_DAYS }, (_, back) => (
+                      <Chip
+                        key={back}
+                        label={dayLabel(back)}
+                        active={histBack === back}
+                        onPress={() => {
+                          findSeq.current++;
+                          setLooking(false);
+                          setHistBack(back);
+                          setTrips(null);
+                        }}
+                      />
+                    ))}
+                  </ScrollView>
+                  <Pressable
+                    onPress={() => void findTrips()}
+                    disabled={finding || !histImei}
+                    style={({ pressed }) => [styles.copy, (pressed || finding) && { opacity: 0.7 }]}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="search-outline" size={20} color={colors.brand} />
+                    <Text style={styles.copyText}>{finding ? t("common.loading") : t("route.find")}</Text>
+                  </Pressable>
+                </>
+              )}
+            </View>
+          </>
         ) : null}
-        <Text style={styles.hint}>{t("route.roadsHint")}</Text>
 
-        <View style={styles.history}>
-          <Text style={styles.historyTitle}>{t("route.history")}</Text>
-          <Text style={styles.hint}>{t("route.historyHint")}</Text>
-          {people.length === 0 ? (
-            <Text style={styles.summary}>{t("route.historyNobody")}</Text>
-          ) : (
-            <>
-              {people.length > 1 ? (
+        {step === 2 ? (
+          <>
+            <Text style={styles.hint}>{t(otherPlace?.center && lineIdx === 0 ? "route.autoHint" : "route.hint")}</Text>
+            {snap && !snap.roads && !snapping ? <Text style={styles.amber}>{t("route.straight")}</Text> : null}
+            <Text style={styles.summary}>
+              {t("route.summary").replace("{n}", digits(waypoints.length, bn)).replace("{km}", km)}
+            </Text>
+
+            <View style={styles.chips}>
+              {(["VEHICLE", "WALK"] as const).map((m) => (
+                <Chip
+                  key={m}
+                  label={t(m === "WALK" ? "route.walk" : "route.vehicle")}
+                  active={mode === m}
+                  onPress={() => {
+                    setMode(m);
+                    setDirty(true);
+                  }}
+                />
+              ))}
+            </View>
+
+            <View style={styles.actions}>
+              <Pressable
+                onPress={undoTap}
+                disabled={taps.length === 0}
+                style={[styles.action, taps.length === 0 && styles.off]}
+                accessibilityRole="button"
+              >
+                <Ionicons name="arrow-undo-outline" size={20} color={colors.brand} />
+                <Text style={styles.actionText}>{t("route.undo")}</Text>
+              </Pressable>
+              <Pressable
+                onPress={clearTaps}
+                disabled={taps.length === 0}
+                style={[styles.action, taps.length === 0 && styles.off]}
+                accessibilityRole="button"
+              >
+                <Ionicons name="refresh-outline" size={20} color={colors.brand} />
+                <Text style={styles.actionText}>{t("route.clear")}</Text>
+              </Pressable>
+            </View>
+
+            {other ? (
+              <Pressable
+                onPress={copyOther}
+                disabled={busy}
+                style={({ pressed }) => [styles.copy, pressed && { opacity: 0.85 }]}
+                accessibilityRole="button"
+              >
+                <Ionicons name="swap-horizontal-outline" size={20} color={colors.brand} />
+                <Text style={styles.copyText}>{t(other.direction === "TO" ? "route.sameTO" : "route.sameFROM")}</Text>
+              </Pressable>
+            ) : null}
+
+            <MoreToggle open={more} onPress={() => setMore((v) => !v)} label={t(more ? "route.less" : "route.more")} />
+            {more ? (
+              <>
+                <Text style={styles.label}>{t("route.roads")}</Text>
                 <View style={styles.chips}>
-                  {people.map((p) => (
+                  {drafts.map((_, i) => (
                     <Chip
-                      key={p.imei}
-                      label={p.name}
-                      active={histImei === p.imei}
-                      onPress={() => {
-                        setHistImei(p.imei);
-                        setTrips(null);
-                      }}
+                      key={i}
+                      label={i === 0 ? t("route.roadMain") : t("route.roadOther").replace("{n}", digits(i, bn))}
+                      active={lineIdx === i}
+                      onPress={() => showLine(i)}
+                    />
+                  ))}
+                  {drafts.length < MAX_LINES ? (
+                    <Chip label={`+ ${t("route.roadAdd")}`} active={false} onPress={() => showLine(drafts.length)} />
+                  ) : null}
+                </View>
+                {lineIdx > 0 ? (
+                  <Pressable onPress={removeLine} style={styles.action} accessibilityRole="button">
+                    <Ionicons name="trash-outline" size={20} color={colors.danger} />
+                    <Text style={[styles.actionText, { color: colors.danger }]}>{t("route.roadRemove")}</Text>
+                  </Pressable>
+                ) : null}
+                <Text style={styles.hint}>{t("route.roadsHint")}</Text>
+
+                <Text style={styles.label}>{t("route.width")}</Text>
+                <View style={styles.chips}>
+                  {WIDTHS.map((w) => (
+                    <Chip key={w} label={`${digits(w, bn)} m`} active={width === w} onPress={() => setWidth(w)} />
+                  ))}
+                </View>
+              </>
+            ) : null}
+          </>
+        ) : null}
+
+        {step === 3 ? (
+          <>
+            <Field label={t("route.name")} value={routeName} onChangeText={setRouteName} placeholder={autoName} maxLength={80} />
+
+            <Text style={styles.label}>{t("route.days")}</Text>
+            <View style={styles.chips}>
+              {WEEK.map((d) => (
+                <Chip key={d} label={t(`day.${d}` as StringKey)} active={days.includes(d)} onPress={() => toggleDay(d)} />
+              ))}
+            </View>
+            <View style={styles.times}>
+              <View style={{ flex: 1 }}>
+                <ClockTimePicker value={timeFrom} onChange={setTimeFrom} bn={bn} label={t("route.from")} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <ClockTimePicker value={timeTo} onChange={setTimeTo} bn={bn} label={t("route.until")} />
+              </View>
+            </View>
+            <Text style={styles.hint}>
+              {t(direction === "TO" ? "route.whenOwnTO" : "route.whenOwnFROM").replace("{place}", placeName)}
+            </Text>
+            {current && !current.weekdays ? <Text style={styles.warn}>{t("route.legacy")}</Text> : null}
+
+            {!current && !hasMirror ? (
+              <Pressable
+                onPress={() => setAlsoBack((v) => !v)}
+                style={styles.check}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: alsoBack }}
+              >
+                <Ionicons name={alsoBack ? "checkbox" : "square-outline"} size={24} color={colors.brand} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.checkText}>{t("route.alsoBack")}</Text>
+                  {alsoBack ? (
+                    <Text style={styles.hint}>
+                      {t("route.alsoBackHint")
+                        .replace("{from}", clockText(backHours.from, bn))
+                        .replace("{to}", clockText(backHours.to, bn))}
+                    </Text>
+                  ) : null}
+                </View>
+              </Pressable>
+            ) : null}
+
+            <MoreToggle open={more} onPress={() => setMore((v) => !v)} label={t(more ? "route.less" : "route.more")} />
+            {more ? (
+              <>
+                <Text style={styles.label}>{t("route.level")}</Text>
+                <View style={styles.chips}>
+                  {LEVELS.map((l) => {
+                    const on = level === l;
+                    return (
+                      <Pressable
+                        key={l}
+                        onPress={() => setLevel(l)}
+                        style={[styles.level, on && { backgroundColor: LEVEL_COLOR[l], borderColor: LEVEL_COLOR[l] }]}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: on }}
+                      >
+                        <Text style={[styles.levelText, on && { color: "#FFFFFF" }]}>{t(`alc.sev.${l}` as StringKey)}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={styles.hint}>{t(`route.level.${level}` as StringKey)}</Text>
+
+                <Text style={styles.label}>{t("route.stop")}</Text>
+                <View style={styles.chips}>
+                  {STOPS.map((m) => (
+                    <Chip
+                      key={m}
+                      label={m === 0 ? t("route.stopOff") : t("route.stopMin").replace("{n}", digits(m, bn))}
+                      active={stopMin === m}
+                      onPress={() => setStopMin(m)}
                     />
                   ))}
                 </View>
-              ) : null}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.routesRow}>
-                {Array.from({ length: HISTORY_DAYS }, (_, back) => (
-                  <Chip
-                    key={back}
-                    label={dayLabel(back)}
-                    active={histBack === back}
-                    onPress={() => {
-                      setHistBack(back);
-                      setTrips(null);
-                    }}
-                  />
-                ))}
-              </ScrollView>
-              <Pressable
-                onPress={() => void findTrips()}
-                disabled={finding || !histImei}
-                style={({ pressed }) => [styles.copy, (pressed || finding) && { opacity: 0.7 }]}
-                accessibilityRole="button"
-              >
-                <Ionicons name="search-outline" size={20} color={colors.brand} />
-                <Text style={styles.copyText}>{finding ? t("common.loading") : t("route.find")}</Text>
-              </Pressable>
-              {trips && trips.length === 0 ? <Text style={styles.summary}>{t("route.noTrips")}</Text> : null}
-              {(trips ?? []).map((c) => (
-                <View key={c.from} style={styles.trip}>
-                  <Text style={styles.tripText}>
-                    {fmtTime(c.from, bn)} – {fmtTime(c.to, bn)} ·{" "}
-                    {t("route.tripKm").replace("{km}", digits(Math.round(c.lengthM / 100) / 10, bn))}
-                  </Text>
-                  <Pressable onPress={() => applyTrip(c)} style={styles.tripUse} accessibilityRole="button">
-                    <Text style={styles.tripUseText}>{t("route.useTrip")}</Text>
-                  </Pressable>
-                </View>
-              ))}
-            </>
-          )}
-        </View>
-
-        {snap && !snap.roads && !snapping ? <Text style={styles.amber}>{t("route.straight")}</Text> : null}
-
-        <View style={styles.chips}>
-          {(["VEHICLE", "WALK"] as const).map((m) => (
-            <Chip
-              key={m}
-              label={t(m === "WALK" ? "route.walk" : "route.vehicle")}
-              active={mode === m}
-              onPress={() => {
-                setMode(m);
-                setDirty(true);
-              }}
-            />
-          ))}
-        </View>
-        <Text style={styles.summary}>
-          {t("route.summary").replace("{n}", digits(waypoints.length, bn)).replace("{km}", km)}
-        </Text>
-
-        <Text style={styles.label}>{t("route.width")}</Text>
-        <View style={styles.chips}>
-          {WIDTHS.map((w) => (
-            <Chip key={w} label={`${digits(w, bn)} m`} active={width === w} onPress={() => setWidth(w)} />
-          ))}
-        </View>
-
-        {other ? (
-          <Pressable
-            onPress={copyOther}
-            disabled={busy}
-            style={({ pressed }) => [styles.copy, pressed && { opacity: 0.85 }]}
-            accessibilityRole="button"
-          >
-            <Ionicons name="swap-horizontal-outline" size={20} color={colors.brand} />
-            <Text style={styles.copyText}>{t(other.direction === "TO" ? "route.sameTO" : "route.sameFROM")}</Text>
-          </Pressable>
+                <Text style={styles.hint}>{t("route.stopHint")}</Text>
+              </>
+            ) : null}
+          </>
         ) : null}
 
-        <View style={styles.actions}>
-          <Pressable
-            onPress={() => edit(taps.slice(0, -1))}
-            disabled={taps.length === 0}
-            style={[styles.action, taps.length === 0 && styles.off]}
-            accessibilityRole="button"
-          >
-            <Ionicons name="arrow-undo-outline" size={20} color={colors.brand} />
-            <Text style={styles.actionText}>{t("route.undo")}</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => edit([])}
-            disabled={taps.length === 0}
-            style={[styles.action, taps.length === 0 && styles.off]}
-            accessibilityRole="button"
-          >
-            <Ionicons name="refresh-outline" size={20} color={colors.brand} />
-            <Text style={styles.actionText}>{t("route.clear")}</Text>
-          </Pressable>
-          {current ? (
-            <Pressable onPress={remove} disabled={busy} style={styles.action} accessibilityRole="button">
-              <Ionicons name="trash-outline" size={20} color={colors.danger} />
-              <Text style={[styles.actionText, { color: colors.danger }]}>{t("common.delete")}</Text>
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {step === 3 && !mainDrawn ? <Text style={styles.amber}>{t(lineIdx === 0 ? "route.tapMore" : "route.mainFirst")}</Text> : null}
+
+        <View style={styles.nav}>
+          {step > 1 ? (
+            <Pressable
+              onPress={() => setStep((step - 1) as Step)}
+              style={({ pressed }) => [styles.copy, styles.navBack, pressed && { opacity: 0.85 }]}
+              accessibilityRole="button"
+            >
+              <Ionicons name="chevron-back" size={20} color={colors.brand} />
+              <Text style={styles.copyText}>{t("route.back")}</Text>
             </Pressable>
           ) : null}
+          <View style={{ flex: 1 }}>
+            {step < 3 ? (
+              <PrimaryButton label={t("route.next")} onPress={() => setStep((step + 1) as Step)} />
+            ) : (
+              <PrimaryButton label={t("route.save")} loading={busy} disabled={!canSave} onPress={() => void save()} />
+            )}
+          </View>
         </View>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <PrimaryButton label={t("route.save")} loading={busy} disabled={!canSave} onPress={() => void save()} />
+        {current ? (
+          <Pressable onPress={remove} disabled={busy} style={styles.action} accessibilityRole="button">
+            <Ionicons name="trash-outline" size={20} color={colors.danger} />
+            <Text style={[styles.actionText, { color: colors.danger }]}>{t("common.delete")}</Text>
+          </Pressable>
+        ) : null}
       </ScrollView>
     </View>
+  );
+}
+
+function MoreToggle({ open, onPress, label }: { open: boolean; onPress: () => void; label: string }) {
+  return (
+    <Pressable onPress={onPress} style={styles.action} accessibilityRole="button" accessibilityState={{ expanded: open }}>
+      <Ionicons name={open ? "chevron-up" : "chevron-down"} size={20} color={colors.brand} />
+      <Text style={styles.actionText}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -759,6 +999,26 @@ const styles = StyleSheet.create({
   tabTitleOn: { color: colors.onBrand },
   tabSub: { color: colors.textFaint, fontSize: 13, marginTop: 2 },
   tabSubOn: { color: colors.onBrand },
+  steps: { flexDirection: "row", gap: space.sm, paddingHorizontal: space.md, paddingBottom: space.sm },
+  step: {
+    flex: 1,
+    minHeight: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 999,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: space.sm,
+  },
+  stepOn: { backgroundColor: colors.brandSoft, borderColor: colors.brand, borderWidth: 1.5 },
+  stepText: { color: colors.textFaint, fontSize: 14, fontWeight: "700" },
+  stepTextOn: { color: colors.brand },
+  nav: { flexDirection: "row", alignItems: "center", gap: space.md },
+  navBack: { paddingHorizontal: space.lg },
+  check: { flexDirection: "row", alignItems: "flex-start", gap: space.md, minHeight: touch.min, paddingVertical: space.sm },
+  checkText: { color: colors.text, fontSize: 15, fontWeight: "600" },
+  daysRow: { gap: space.sm },
   badge: {
     position: "absolute",
     top: space.sm,

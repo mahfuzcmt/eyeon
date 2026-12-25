@@ -52,17 +52,34 @@ function shift(hhmm: string, minutes: number): string {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
-/** Today's date in Dhaka as YYYY-MM-DD. */
-function dhakaToday(): string {
-  return new Date(Date.now() + 6 * 3600_000).toISOString().slice(0, 10);
+/** The date `back` days ago in Dhaka as YYYY-MM-DD. */
+function dhakaDay(back: number): string {
+  return new Date(Date.now() + 6 * 3600_000 - back * 86_400_000).toISOString().slice(0, 10);
 }
+const dhakaToday = () => dhakaDay(0);
+/** How many days back a trip the person already made is looked for. */
+const HISTORY_DAYS = 7;
+const MAX_TAPS = 23;
+const sameSpot = (a: LatLng, b: LatLng) => Math.abs(a.lat - b.lat) < 1e-6 && Math.abs(a.lng - b.lng) < 1e-6;
+type Step = 1 | 2 | 3;
+const STEPS: Step[] = [1, 2, 3];
+const chip = (on: boolean) =>
+  `rounded-full px-3 py-1.5 text-[14px] font-semibold ${on ? "bg-brand-500 text-white" : "bg-white text-ink-700 ring-1 ring-surface-300"}`;
 
 /**
  * The usual routes to and from one trusted place: several each way ("Home to School", "Coaching to
- * here"), each with its own days, hours and alert level. The parent taps the other end and a few
- * turns, or picks a trip the person really made; the place itself is always the far end of "to"
- * and the start of "from", so it is never tapped. During a route's hours the server compares every
- * fix with the line and tells the owner when the person takes another way.
+ * here"), each with its own days, hours and alert level. The place itself is always the far end of
+ * "to" and the start of "from", so it is never tapped. During a route's hours the server compares
+ * every fix with the line and tells the owner when the person takes another way.
+ *
+ * Three steps, so nobody has to draw (2026-12-26, owner: "hard to draw"; same as the app's
+ * place-route screen):
+ *   1 Where - pick the other trusted place and the road between the two is drawn at once, or use a
+ *     trip the person already made (looked up by itself for the last week);
+ *   2 Road  - look at the line; a click adds a point it should pass through. Clicking the whole road
+ *     by hand still works when the other end is not a saved place;
+ *   3 When  - days and hours, and for a new route a tick to watch the way back on the same road.
+ * Alert level, stop time, extra roads and width keep their defaults under "More options".
  */
 export function RoutesDialog({ place, onClose }: Props) {
   const { t, locale } = useLocale();
@@ -98,6 +115,14 @@ export function RoutesDialog({ place, onClose }: Props) {
   const [histDate, setHistDate] = useState(dhakaToday);
   const [trips, setTrips] = useState<RouteCandidate[] | null>(null);
   const [finding, setFinding] = useState(false);
+  const [step, setStep] = useState<Step>(1);
+  const [more, setMore] = useState(false);
+  /** New route only: also save the same road the other way. */
+  const [alsoBack, setAlsoBack] = useState(false);
+  /** The last week is being searched for a trip by itself. */
+  const [looking, setLooking] = useState(false);
+  /** That search found nothing (as opposed to the one day searched by hand). */
+  const [weekEmpty, setWeekEmpty] = useState(false);
 
   useEscapeKey(onClose, !busy);
 
@@ -105,6 +130,11 @@ export function RoutesDialog({ place, onClose }: Props) {
   const mapRef = useRef<L.Map | null>(null);
   const layersRef = useRef<L.LayerGroup | null>(null);
   const snapSeq = useRef(0);
+  const findSeq = useRef(0);
+  /** The far end of the road was put there by choosing a place, so choosing another one replaces it. */
+  const autoEnd = useRef(false);
+  /** What a click on the map does right now; the map's listener is attached once. */
+  const tapRef = useRef<(p: LatLng) => void>(() => {});
   /** Set when the line was copied (other direction, past trip): keep it exactly, do not ask the road service. */
   const skipSnap = useRef(false);
 
@@ -158,18 +188,22 @@ export function RoutesDialog({ place, onClose }: Props) {
   }, [inDirection]);
 
   /** Hours for a route that has none yet: around the place's expected time when it has one. */
-  const defaultHours = useCallback((): { days: number[]; from: string; to: string } => {
-    const kind = direction === "TO" ? "ARRIVE_BY" : "LEAVE_BY";
-    const s = schedules.find((x) => x.kind === kind && x.active);
-    if (s) {
-      return direction === "TO"
-        ? { days: s.weekdays, from: shift(s.time, -60), to: shift(s.time, 30) }
-        : { days: s.weekdays, from: shift(s.time, -30), to: shift(s.time, 120) };
-    }
-    return direction === "TO"
-      ? { days: SCHOOL_DAYS, from: "07:00", to: "09:00" }
-      : { days: SCHOOL_DAYS, from: "12:00", to: "15:00" };
-  }, [direction, schedules]);
+  const hoursFor = useCallback(
+    (dir: RouteDirection): { days: number[]; from: string; to: string } => {
+      const kind = dir === "TO" ? "ARRIVE_BY" : "LEAVE_BY";
+      const s = schedules.find((x) => x.kind === kind && x.active);
+      if (s) {
+        return dir === "TO"
+          ? { days: s.weekdays, from: shift(s.time, -60), to: shift(s.time, 30) }
+          : { days: s.weekdays, from: shift(s.time, -30), to: shift(s.time, 120) };
+      }
+      return dir === "TO"
+        ? { days: SCHOOL_DAYS, from: "07:00", to: "09:00" }
+        : { days: SCHOOL_DAYS, from: "12:00", to: "15:00" };
+    },
+    [schedules],
+  );
+  const defaultHours = useCallback(() => hoursFor(direction), [hoursFor, direction]);
 
   // Choosing a route (or loading) starts the form from what is saved for it.
   useEffect(() => {
@@ -207,8 +241,45 @@ export function RoutesDialog({ place, onClose }: Props) {
     }
     setLineIdx(0);
     setTrips(null);
+    setWeekEmpty(false);
     setDirty(false);
+    autoEnd.current = false;
+    // A saved route opens on its road; a new one starts by asking where.
+    setStep(r ? 2 : 1);
+    setMore(false);
+    setAlsoBack(false);
   }, [saved, selectedId, defaultHours]);
+
+  // A new route: look through the last week for a trip the person already made, newest day first.
+  useEffect(() => {
+    if (loading || selectedId !== "new" || !histImei) return;
+    const seq = ++findSeq.current;
+    setLooking(true);
+    void (async () => {
+      try {
+        for (let back = 0; back < HISTORY_DAYS; back++) {
+          const date = dhakaDay(back);
+          const r = await api.post<RouteCandidate[]>(`/geofences/${place.id}/routes/from-history`, {
+            imei: histImei,
+            date,
+            direction,
+          });
+          if (seq !== findSeq.current) return;
+          if (r.data.length > 0) {
+            setHistDate(date);
+            setTrips(r.data);
+            return;
+          }
+        }
+        setTrips([]);
+        setWeekEmpty(true);
+      } catch {
+        // Not worth an error message: the search by hand below still works.
+      } finally {
+        if (seq === findSeq.current) setLooking(false);
+      }
+    })();
+  }, [loading, selectedId, histImei, direction, place.id]);
 
   // Map, once.
   useEffect(() => {
@@ -241,10 +312,7 @@ export function RoutesDialog({ place, onClose }: Props) {
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    const onClick = (e: L.LeafletMouseEvent) => {
-      setTaps((prev) => (prev.length >= 23 ? prev : [...prev, { lat: e.latlng.lat, lng: e.latlng.lng }]));
-      setDirty(true);
-    };
+    const onClick = (e: L.LeafletMouseEvent) => tapRef.current({ lat: e.latlng.lat, lng: e.latlng.lng });
     map.on("click", onClick);
     return () => {
       map.off("click", onClick);
@@ -391,17 +459,22 @@ export function RoutesDialog({ place, onClose }: Props) {
     snapSeq.current++;
     skipSnap.current = true;
     setSnapping(false);
-    setTaps(pts.slice(0, 23));
+    setTaps(pts.slice(0, MAX_TAPS));
     setSnap({ path: c.path, lengthM: c.lengthM, roads: true });
     setDirty(true);
     const map = mapRef.current;
     if (map && c.path.length >= 2) {
       map.fitBounds(L.latLngBounds(c.path.map((p) => [p.lat, p.lng] as [number, number])), { padding: [30, 30] });
     }
+    autoEnd.current = false;
+    setStep(2);
   };
 
   const findTrips = async () => {
     if (!histImei) return;
+    findSeq.current++;
+    setLooking(false);
+    setWeekEmpty(false);
     setFinding(true);
     setError(null);
     try {
@@ -419,6 +492,52 @@ export function RoutesDialog({ place, onClose }: Props) {
   };
 
   const otherPlace = places.find((p) => p.id === otherId) ?? null;
+  /** On a way back the chosen place is the last point; a clicked point belongs before it. */
+  const pinnedEnd =
+    direction === "FROM" && !!otherPlace?.center && taps.length > 0 && sameSpot(taps[taps.length - 1], otherPlace.center);
+
+  const edit = (next: LatLng[]) => {
+    setTaps(next);
+    setDirty(true);
+  };
+  // Not while choosing days and hours: a stray click there would bend the road unseen.
+  const onTap = (p: LatLng) => {
+    if (step === 3 || taps.length >= MAX_TAPS) return;
+    edit(pinnedEnd ? [...taps.slice(0, -1), p, taps[taps.length - 1]] : [...taps, p]);
+  };
+  // Every render: the map's one click listener always calls the newest version.
+  useEffect(() => {
+    tapRef.current = onTap;
+  });
+  const undoTap = () => {
+    edit(pinnedEnd && taps.length > 1 ? [...taps.slice(0, -2), taps[taps.length - 1]] : taps.slice(0, -1));
+  };
+  /** Start again: back to the road between the two places when one is chosen, else nothing. */
+  const clearTaps = () => {
+    const end = lineIdx === 0 ? otherPlace?.center ?? null : null;
+    autoEnd.current = !!end;
+    edit(end ? [end] : []);
+  };
+
+  /** Choosing the other place draws the road between the two at once. */
+  const pickOther = (p: GeofenceView | null) => {
+    setOtherId(p?.id ?? "");
+    if (lineIdx !== 0) return;
+    if (p?.center && anchor && (taps.length === 0 || autoEnd.current)) {
+      autoEnd.current = true;
+      edit([p.center]);
+      mapRef.current?.fitBounds(
+        L.latLngBounds([
+          [p.center.lat, p.center.lng],
+          [anchor.lat, anchor.lng],
+        ]),
+        { padding: [50, 50], maxZoom: 17 },
+      );
+    } else if (!p && autoEnd.current) {
+      autoEnd.current = false;
+      edit([]);
+    }
+  };
   const title = (d: RouteDirection) => t(`route.${d}` as StringKey).replace("{place}", place.name);
   /** What a route is called when the parent gave it no name. */
   const autoName = (d: RouteDirection, otherName: string | null) =>
@@ -440,6 +559,7 @@ export function RoutesDialog({ place, onClose }: Props) {
       return;
     }
     const withAnchor = (pts: LatLng[]) => (anchor ? (direction === "TO" ? [...pts, anchor] : [anchor, ...pts]) : pts);
+    const wantBack = alsoBack && !current;
     setBusy(true);
     setError(null);
     const body = {
@@ -464,9 +584,31 @@ export function RoutesDialog({ place, onClose }: Props) {
       const r = current
         ? await api.put<PlaceRoute>(`/geofences/${place.id}/routes/${current.id}`, body)
         : await api.post<PlaceRoute>(`/geofences/${place.id}/routes`, body);
+      // The same road the other way, in the hours that direction usually has. A failure here does
+      // not undo the route that was just saved.
+      let backError: string | null = null;
+      if (wantBack) {
+        const back: RouteDirection = direction === "TO" ? "FROM" : "TO";
+        const hours = hoursFor(back);
+        try {
+          await api.post<PlaceRoute>(`/geofences/${place.id}/routes`, {
+            ...body,
+            direction: back,
+            name: autoName(back, otherPlace?.name ?? null),
+            waypoints: [...body.waypoints].reverse(),
+            path: [...body.path].reverse(),
+            alternatives: [],
+            timeFrom: hours.from,
+            timeTo: hours.to,
+          });
+        } catch (err) {
+          backError = t("route.backFailed").replace("{error}", extractError(err).message);
+        }
+      }
       setDirty(false);
       setSelectedId(r.data.id);
       await load();
+      if (backError) setError(backError);
     } catch (err) {
       setError(extractError(err).message);
     } finally {
@@ -494,6 +636,14 @@ export function RoutesDialog({ place, onClose }: Props) {
   // The main road must be drawn; an extra road left empty is simply not saved.
   const mainDrawn = lineIdx === 0 ? !!snap && taps.length > 0 : !!drafts[0]?.snap && drafts[0].taps.length > 0;
   const canSave = !busy && !snapping && mainDrawn;
+  /** A route the other way between the same two places already exists: nothing to add on saving. */
+  const hasMirror = saved.some((r) => r.direction !== direction && (r.otherGeofenceId ?? "") === otherId);
+  const backHours = hoursFor(direction === "TO" ? "FROM" : "TO");
+  const moreToggle = (
+    <button type="button" className="btn-ghost mt-3 text-brand-600" aria-expanded={more} onClick={() => setMore((v) => !v)}>
+      {more ? "▴" : "▾"} {t(more ? "route.less" : "route.more")}
+    </button>
+  );
   const dayNames = (list: number[]) => WEEK.filter((d) => list.includes(d)).map((d) => t(`day.${d}` as StringKey)).join(" ");
   const personName = (imei: string) => devices.find((d) => d.imei === imei)?.name || imei;
   const toggleDay = (d: number) => setDays((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
@@ -509,7 +659,6 @@ export function RoutesDialog({ place, onClose }: Props) {
         <div className="px-5 pt-4 sm:px-6">
           <h2 className="font-display text-lg font-semibold text-ink-900">{t("route.title")}</h2>
           <p className="text-[15px] font-semibold text-brand-500">{place.name}</p>
-          <p className="mt-1 text-[14px] text-ink-500">{t("route.hint")}</p>
           <div className="mt-3 flex gap-2" role="tablist">
             {DIRECTIONS.map((d) => {
               const on = d === direction;
@@ -566,7 +715,22 @@ export function RoutesDialog({ place, onClose }: Props) {
           )}
         </div>
 
-        <div className="relative mt-3 h-[38dvh] min-h-[260px] w-full bg-surface-100">
+        <div className="mt-2 flex gap-2 px-5 sm:px-6" role="tablist" aria-label={t("route.title")}>
+          {STEPS.map((n) => (
+            <button
+              key={n}
+              type="button"
+              role="tab"
+              aria-selected={n === step}
+              onClick={() => setStep(n)}
+              className={`flex-1 rounded-full px-3 py-1.5 text-[14px] font-semibold ${n === step ? "bg-brand-50 text-brand-600 ring-2 ring-brand-500" : "bg-white text-ink-500 ring-1 ring-surface-300"}`}
+            >
+              {formatNumber(n, locale)}. {t(`route.step${n}` as StringKey)}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative mt-3 h-[34dvh] min-h-[230px] w-full bg-surface-100">
           <div ref={containerRef} className="h-full w-full" />
           {(snapping || loading) && (
             <div className="absolute left-3 top-3 z-[1000] rounded-full bg-white px-3 py-1 text-[14px] text-ink-700 shadow">
@@ -576,274 +740,300 @@ export function RoutesDialog({ place, onClose }: Props) {
         </div>
 
         <div className="overflow-y-auto px-5 py-4 sm:px-6">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block">
-              <span className="text-[14px] font-semibold text-ink-900">{t("route.name")}</span>
-              <input
-                className="input mt-1 w-full text-[15px]"
-                value={name}
-                maxLength={80}
-                placeholder={autoName(direction, otherPlace?.name ?? null)}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-            <label className="block">
-              <span className="text-[14px] font-semibold text-ink-900">
+          {step === 1 && (
+            <>
+              <p className="text-[14px] text-ink-500">{t(places.length > 0 ? "route.pickHint" : "route.hint")}</p>
+              <div className="mt-3 text-[14px] font-semibold text-ink-900">
                 {t(direction === "TO" ? "route.otherTO" : "route.otherFROM")}
-              </span>
-              <select className="input mt-1 w-full text-[15px]" value={otherId} onChange={(e) => setOtherId(e.target.value)}>
-                <option value="">{t("route.otherNone")}</option>
+              </div>
+              <div className="mt-1 flex flex-wrap gap-1.5">
                 {places.map((p) => (
-                  <option key={p.id} value={p.id}>
+                  <button key={p.id} type="button" aria-pressed={otherId === p.id} onClick={() => pickOther(p)} className={chip(otherId === p.id)}>
                     {p.name}
-                  </option>
+                  </button>
                 ))}
-              </select>
-            </label>
-          </div>
-          {direction === "TO" && <p className="mt-1 text-[13px] text-ink-500">{t("route.otherHint")}</p>}
-
-          <div className="mt-4 text-[14px] font-semibold text-ink-900">{t("route.days")}</div>
-          <div className="mt-1 flex flex-wrap gap-1.5">
-            {WEEK.map((d) => {
-              const on = days.includes(d);
-              return (
-                <button
-                  key={d}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => toggleDay(d)}
-                  className={`min-w-[46px] rounded-full px-3 py-1.5 text-[14px] font-semibold ${on ? "bg-brand-500 text-white" : "bg-white text-ink-700 ring-1 ring-surface-300"}`}
-                >
-                  {t(`day.${d}` as StringKey)}
-                </button>
-              );
-            })}
-          </div>
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <ClockTimePicker value={timeFrom} onChange={setTimeFrom} locale={bn ? "bn" : "en"} label={t("route.from")} />
-            <span className="text-[14px] text-ink-500">{t("route.until")}</span>
-            <ClockTimePicker value={timeTo} onChange={setTimeTo} locale={bn ? "bn" : "en"} label={t("route.until")} />
-          </div>
-          <p className="mt-2 text-[14px] text-ink-500">
-            {t(direction === "TO" ? "route.whenOwnTO" : "route.whenOwnFROM").replace("{place}", place.name)}
-          </p>
-          {current && !current.weekdays && (
-            <p className="mt-2 rounded-lg bg-sun-100 px-3 py-2 text-[14px] text-ink-900">{t("route.legacy")}</p>
-          )}
-
-          <div className="mt-4 text-[14px] font-semibold text-ink-900">{t("route.level")}</div>
-          <div className="mt-1 flex flex-wrap gap-2">
-            {LEVELS.map((l) => (
-              <button
-                key={l}
-                type="button"
-                aria-pressed={level === l}
-                onClick={() => setLevel(l)}
-                className={`rounded-full px-3 py-1.5 text-[14px] font-semibold ${
-                  level === l
-                    ? l === "CRITICAL"
-                      ? "bg-alarm-red text-white"
-                      : l === "WARNING"
-                        ? "bg-alarm-amber text-white"
-                        : "bg-brand-500 text-white"
-                    : "bg-white text-ink-700 ring-1 ring-surface-300"
-                }`}
-              >
-                {t(`severity.${l}` as StringKey)}
-              </button>
-            ))}
-          </div>
-          <p className="mt-1 text-[13px] text-ink-500">{t(`route.level.${level}` as StringKey)}</p>
-
-          <div className="mt-4 text-[14px] font-semibold text-ink-900">{t("route.stop")}</div>
-          <div className="mt-1 flex flex-wrap gap-1.5">
-            {STOPS.map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={stopMin === m}
-                onClick={() => setStopMin(m)}
-                className={`rounded-full px-3 py-1.5 text-[14px] font-semibold ${stopMin === m ? "bg-brand-500 text-white" : "bg-white text-ink-700 ring-1 ring-surface-300"}`}
-              >
-                {m === 0 ? t("route.stopOff") : t("route.stopMin").replace("{n}", formatNumber(m, locale))}
-              </button>
-            ))}
-          </div>
-          <p className="mt-1 text-[13px] text-ink-500">{t("route.stopHint")}</p>
-
-          <div className="mt-4 text-[14px] font-semibold text-ink-900">{t("route.roads")}</div>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            {drafts.map((_, i) => (
-              <button
-                key={i}
-                type="button"
-                aria-pressed={lineIdx === i}
-                onClick={() => showLine(i)}
-                className={`rounded-full px-3 py-1.5 text-[14px] font-semibold ${lineIdx === i ? "bg-brand-500 text-white" : "bg-white text-ink-700 ring-1 ring-surface-300"}`}
-              >
-                {i === 0 ? t("route.roadMain") : t("route.roadOther").replace("{n}", formatNumber(i, locale))}
-              </button>
-            ))}
-            {drafts.length < MAX_LINES && (
-              <button
-                type="button"
-                className="rounded-full bg-white px-3 py-1.5 text-[14px] font-semibold text-brand-600 ring-1 ring-surface-300"
-                onClick={() => showLine(drafts.length)}
-              >
-                + {t("route.roadAdd")}
-              </button>
-            )}
-            {lineIdx > 0 && (
-              <button type="button" className="btn-ghost text-alarm-red" onClick={removeLine}>
-                {t("route.roadRemove")}
-              </button>
-            )}
-          </div>
-          <p className="mt-1 text-[13px] text-ink-500">{t("route.roadsHint")}</p>
-
-          <div className="mt-4 rounded-xl bg-surface-100 p-3">
-            <div className="text-[14px] font-semibold text-ink-900">{t("route.history")}</div>
-            <p className="text-[13px] text-ink-500">{t("route.historyHint")}</p>
-            {assigned.length === 0 ? (
-              <p className="mt-2 text-[14px] text-ink-700">{t("route.historyNobody")}</p>
-            ) : (
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <select
-                  className="input w-44 text-[15px]"
-                  value={histImei}
-                  aria-label={t("route.person")}
-                  onChange={(e) => {
-                    setHistImei(e.target.value);
-                    setTrips(null);
-                  }}
-                >
-                  {assigned.map((imei) => (
-                    <option key={imei} value={imei}>
-                      {personName(imei)}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="date"
-                  className="input w-44 text-[15px]"
-                  value={histDate}
-                  max={dhakaToday()}
-                  aria-label={t("route.date")}
-                  onChange={(e) => {
-                    setHistDate(e.target.value);
-                    setTrips(null);
-                  }}
-                />
-                <button type="button" className="btn-secondary" disabled={finding || !histImei || !histDate} onClick={findTrips}>
-                  {finding ? t("common.loading") : t("route.find")}
+                <button type="button" aria-pressed={otherId === ""} onClick={() => pickOther(null)} className={chip(otherId === "")}>
+                  {t("route.otherNone")}
                 </button>
               </div>
-            )}
-            {trips && trips.length === 0 && <p className="mt-2 text-[14px] text-ink-700">{t("route.noTrips")}</p>}
-            {trips && trips.length > 0 && (
-              <ul className="mt-2 space-y-1.5">
-                {trips.map((c) => (
-                  <li key={c.from} className="flex items-center gap-3 rounded-lg bg-white px-3 py-2">
-                    <span className="flex-1 text-[14px] text-ink-900">
-                      {formatClockTime(c.from, locale)} – {formatClockTime(c.to, locale)} ·{" "}
-                      {t("route.length").replace("{km}", formatNumber(Math.round(c.lengthM / 100) / 10, locale))}
-                    </span>
-                    <button type="button" className="btn-secondary" onClick={() => applyTrip(c)}>
-                      {t("route.useTrip")}
-                    </button>
-                  </li>
+              {otherId === "" && places.length > 0 && <p className="mt-1 text-[13px] text-ink-500">{t("route.hint")}</p>}
+              {direction === "TO" && otherId !== "" && <p className="mt-1 text-[13px] text-ink-500">{t("route.otherHint")}</p>}
+
+              <div className="mt-4 rounded-xl bg-surface-100 p-3">
+                <div className="text-[14px] font-semibold text-ink-900">{t("route.history")}</div>
+                {assigned.length === 0 ? (
+                  <p className="mt-2 text-[14px] text-ink-700">{t("route.historyNobody")}</p>
+                ) : (
+                  <>
+                    {looking && <p className="mt-1 text-[14px] text-ink-500">{t("route.looking")}</p>}
+                    {trips && trips.length > 0 && (
+                      <ul className="mt-2 space-y-1.5">
+                        {trips.map((c) => (
+                          <li key={c.from} className="flex items-center gap-3 rounded-lg bg-white px-3 py-2">
+                            <span className="flex-1 text-[14px] text-ink-900">
+                              {formatNumber(Number(histDate.slice(8)), locale)}/{formatNumber(Number(histDate.slice(5, 7)), locale)} ·{" "}
+                              {formatClockTime(c.from, locale)} – {formatClockTime(c.to, locale)} ·{" "}
+                              {t("route.length").replace("{km}", formatNumber(Math.round(c.lengthM / 100) / 10, locale))}
+                            </span>
+                            <button type="button" className="btn-primary px-4" onClick={() => applyTrip(c)}>
+                              {t("route.useTrip")}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {trips && trips.length === 0 && (
+                      <p className="mt-2 text-[14px] text-ink-700">{t(weekEmpty ? "route.noTrips7" : "route.noTrips")}</p>
+                    )}
+                    <p className="mt-2 text-[13px] text-ink-500">{t("route.historyHint")}</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <select
+                        className="input w-44 text-[15px]"
+                        value={histImei}
+                        aria-label={t("route.person")}
+                        onChange={(e) => {
+                          setHistImei(e.target.value);
+                          setTrips(null);
+                        }}
+                      >
+                        {assigned.map((imei) => (
+                          <option key={imei} value={imei}>
+                            {personName(imei)}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="date"
+                        className="input w-44 text-[15px]"
+                        value={histDate}
+                        max={dhakaToday()}
+                        aria-label={t("route.date")}
+                        onChange={(e) => {
+                          findSeq.current++;
+                          setLooking(false);
+                          setHistDate(e.target.value);
+                          setTrips(null);
+                        }}
+                      />
+                      <button type="button" className="btn-secondary" disabled={finding || !histImei || !histDate} onClick={findTrips}>
+                        {finding ? t("common.loading") : t("route.find")}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </>
+          )}
+
+          {step === 2 && (
+            <>
+              <p className="text-[14px] text-ink-500">{t(otherPlace?.center && lineIdx === 0 ? "route.autoHint" : "route.hint")}</p>
+              {snap && !snap.roads && !snapping && <p className="mt-2 text-[14px] text-alarm-amber">{t("route.straight")}</p>}
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {(["VEHICLE", "WALK"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={mode === m}
+                    onClick={() => {
+                      setMode(m);
+                      setDirty(true);
+                    }}
+                    className={chip(mode === m)}
+                  >
+                    {t(m === "WALK" ? "route.walk" : "route.vehicle")}
+                  </button>
                 ))}
-              </ul>
-            )}
-          </div>
+                <span className="ml-auto text-[14px] text-ink-700">
+                  {t("route.points").replace("{n}", formatNumber(waypoints.length, locale))}
+                  {km && <> · {t("route.length").replace("{km}", km)}</>}
+                </span>
+              </div>
 
-          {snap && !snap.roads && !snapping && (
-            <p className="mt-2 text-[14px] text-alarm-amber">{t("route.straight")}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" className="btn-ghost" disabled={taps.length === 0} onClick={undoTap}>
+                  {t("route.undo")}
+                </button>
+                <button type="button" className="btn-ghost" disabled={taps.length === 0} onClick={clearTaps}>
+                  {t("route.clear")}
+                </button>
+              </div>
+
+              {other && (
+                <button type="button" className="btn-secondary mt-3 w-full" disabled={busy} onClick={copyOther}>
+                  {t(other.direction === "TO" ? "route.sameTO" : "route.sameFROM")}
+                </button>
+              )}
+
+              {moreToggle}
+              {more && (
+                <>
+                  <div className="mt-2 text-[14px] font-semibold text-ink-900">{t("route.roads")}</div>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    {drafts.map((_, i) => (
+                      <button key={i} type="button" aria-pressed={lineIdx === i} onClick={() => showLine(i)} className={chip(lineIdx === i)}>
+                        {i === 0 ? t("route.roadMain") : t("route.roadOther").replace("{n}", formatNumber(i, locale))}
+                      </button>
+                    ))}
+                    {drafts.length < MAX_LINES && (
+                      <button
+                        type="button"
+                        className="rounded-full bg-white px-3 py-1.5 text-[14px] font-semibold text-brand-600 ring-1 ring-surface-300"
+                        onClick={() => showLine(drafts.length)}
+                      >
+                        + {t("route.roadAdd")}
+                      </button>
+                    )}
+                    {lineIdx > 0 && (
+                      <button type="button" className="btn-ghost text-alarm-red" onClick={removeLine}>
+                        {t("route.roadRemove")}
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-1 text-[13px] text-ink-500">{t("route.roadsHint")}</p>
+
+                  <label className="mt-3 flex items-center gap-3">
+                    <span className="flex-1 text-[15px] font-semibold text-ink-900">{t("route.width")}</span>
+                    <select
+                      className="input w-28 text-[15px]"
+                      value={width}
+                      aria-label={t("route.width")}
+                      onChange={(e) => setWidth(Number(e.target.value))}
+                    >
+                      {WIDTHS.map((w) => (
+                        <option key={w} value={w}>
+                          {formatNumber(w, locale)} m
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
+            </>
           )}
 
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            {(["VEHICLE", "WALK"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={mode === m}
-                onClick={() => {
-                  setMode(m);
-                  setDirty(true);
-                }}
-                className={`rounded-full px-3 py-1.5 text-[14px] font-semibold ${mode === m ? "bg-brand-500 text-white" : "bg-white text-ink-700 ring-1 ring-surface-300"}`}
-              >
-                {t(m === "WALK" ? "route.walk" : "route.vehicle")}
-              </button>
-            ))}
-            <span className="ml-auto text-[14px] text-ink-700">
-              {t("route.points").replace("{n}", formatNumber(waypoints.length, locale))}
-              {km && <> · {t("route.length").replace("{km}", km)}</>}
-            </span>
-          </div>
+          {step === 3 && (
+            <>
+              <label className="block">
+                <span className="text-[14px] font-semibold text-ink-900">{t("route.name")}</span>
+                <input
+                  className="input mt-1 w-full text-[15px]"
+                  value={name}
+                  maxLength={80}
+                  placeholder={autoName(direction, otherPlace?.name ?? null)}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
 
-          <label className="mt-3 flex items-center gap-3">
-            <span className="flex-1 text-[15px] font-semibold text-ink-900">{t("route.width")}</span>
-            <select
-              className="input w-28 text-[15px]"
-              value={width}
-              aria-label={t("route.width")}
-              onChange={(e) => setWidth(Number(e.target.value))}
-            >
-              {WIDTHS.map((w) => (
-                <option key={w} value={w}>
-                  {formatNumber(w, locale)} m
-                </option>
-              ))}
-            </select>
-          </label>
+              <div className="mt-4 text-[14px] font-semibold text-ink-900">{t("route.days")}</div>
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {WEEK.map((d) => (
+                  <button key={d} type="button" aria-pressed={days.includes(d)} onClick={() => toggleDay(d)} className={`min-w-[46px] ${chip(days.includes(d))}`}>
+                    {t(`day.${d}` as StringKey)}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <ClockTimePicker value={timeFrom} onChange={setTimeFrom} locale={bn ? "bn" : "en"} label={t("route.from")} />
+                <span className="text-[14px] text-ink-500">{t("route.until")}</span>
+                <ClockTimePicker value={timeTo} onChange={setTimeTo} locale={bn ? "bn" : "en"} label={t("route.until")} />
+              </div>
+              <p className="mt-2 text-[14px] text-ink-500">
+                {t(direction === "TO" ? "route.whenOwnTO" : "route.whenOwnFROM").replace("{place}", place.name)}
+              </p>
+              {current && !current.weekdays && (
+                <p className="mt-2 rounded-lg bg-sun-100 px-3 py-2 text-[14px] text-ink-900">{t("route.legacy")}</p>
+              )}
 
-          {other && (
-            <button type="button" className="btn-secondary mt-3 w-full" disabled={busy} onClick={copyOther}>
-              {t(other.direction === "TO" ? "route.sameTO" : "route.sameFROM")}
-            </button>
+              {!current && !hasMirror && (
+                <label className="mt-4 flex cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    className="mt-1 h-5 w-5 accent-brand-500"
+                    checked={alsoBack}
+                    onChange={(e) => setAlsoBack(e.target.checked)}
+                  />
+                  <span>
+                    <span className="block text-[15px] font-semibold text-ink-900">{t("route.alsoBack")}</span>
+                    {alsoBack && (
+                      <span className="block text-[13px] text-ink-500">
+                        {t("route.alsoBackHint")
+                          .replace("{from}", formatClockTime(backHours.from, locale))
+                          .replace("{to}", formatClockTime(backHours.to, locale))}
+                      </span>
+                    )}
+                  </span>
+                </label>
+              )}
+
+              {moreToggle}
+              {more && (
+                <>
+                  <div className="mt-2 text-[14px] font-semibold text-ink-900">{t("route.level")}</div>
+                  <div className="mt-1 flex flex-wrap gap-2">
+                    {LEVELS.map((l) => (
+                      <button
+                        key={l}
+                        type="button"
+                        aria-pressed={level === l}
+                        onClick={() => setLevel(l)}
+                        className={`rounded-full px-3 py-1.5 text-[14px] font-semibold ${
+                          level === l
+                            ? l === "CRITICAL"
+                              ? "bg-alarm-red text-white"
+                              : l === "WARNING"
+                                ? "bg-alarm-amber text-white"
+                                : "bg-brand-500 text-white"
+                            : "bg-white text-ink-700 ring-1 ring-surface-300"
+                        }`}
+                      >
+                        {t(`severity.${l}` as StringKey)}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-1 text-[13px] text-ink-500">{t(`route.level.${level}` as StringKey)}</p>
+
+                  <div className="mt-4 text-[14px] font-semibold text-ink-900">{t("route.stop")}</div>
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {STOPS.map((m) => (
+                      <button key={m} type="button" aria-pressed={stopMin === m} onClick={() => setStopMin(m)} className={chip(stopMin === m)}>
+                        {m === 0 ? t("route.stopOff") : t("route.stopMin").replace("{n}", formatNumber(m, locale))}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-1 text-[13px] text-ink-500">{t("route.stopHint")}</p>
+                </>
+              )}
+            </>
           )}
 
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              className="btn-ghost"
-              disabled={taps.length === 0}
-              onClick={() => {
-                setTaps((p) => p.slice(0, -1));
-                setDirty(true);
-              }}
-            >
-              {t("route.undo")}
-            </button>
-            <button
-              type="button"
-              className="btn-ghost"
-              disabled={taps.length === 0}
-              onClick={() => {
-                setTaps([]);
-                setDirty(true);
-              }}
-            >
-              {t("route.clear")}
-            </button>
+          {error && <div className="mt-3 text-[14px] text-alarm-red">{error}</div>}
+          {step === 3 && !mainDrawn && <div className="mt-3 text-[14px] text-alarm-amber">{t("route.mainFirst")}</div>}
+
+          <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
             {current && (
-              <button type="button" className="btn-ghost text-alarm-red" disabled={busy} onClick={remove}>
+              <button type="button" className="btn-ghost mr-auto text-alarm-red" disabled={busy} onClick={remove}>
                 {t("common.delete")}
               </button>
             )}
-          </div>
-
-          {error && <div className="mt-3 text-[14px] text-alarm-red">{error}</div>}
-
-          <div className="mt-4 flex justify-end gap-2">
             <button type="button" className="btn-ghost px-4" onClick={onClose}>
               {t("common.close")}
             </button>
-            <button type="button" className="btn-primary px-4" disabled={!canSave} onClick={save}>
-              {busy ? t("common.loading") : t("common.save")}
-            </button>
+            {step > 1 && (
+              <button type="button" className="btn-secondary px-4" onClick={() => setStep((step - 1) as Step)}>
+                {t("route.back")}
+              </button>
+            )}
+            {step < 3 ? (
+              <button type="button" className="btn-primary px-4" onClick={() => setStep((step + 1) as Step)}>
+                {t("route.next")}
+              </button>
+            ) : (
+              <button type="button" className="btn-primary px-4" disabled={!canSave} onClick={save}>
+                {busy ? t("common.loading") : t("common.save")}
+              </button>
+            )}
           </div>
         </div>
       </div>
