@@ -100,9 +100,11 @@ public final class RoutePlanner {
         for (int i = 1; i < pts.size() - 1; i++) {
             Pt a = out.get(out.size() - 1), b = pts.get(i + 1);
             Pt p = pts.get(i);
-            // Never inside a GPS track: there every fix is a measurement of the way taken, and a
-            // road walked out and back would be eaten from its far end inwards.
-            boolean spike = !tracked(a, p) && !tracked(p, b) && meters(a, b) <= SPIKE_RETURN_M
+            // Never inside a GPS track (a tracked step on both sides): there every fix is a measurement
+            // of the way taken, and a road walked out and back would be eaten from its far end inwards.
+            // The last fix of a track is not protected: two weak indoor fixes 100 s apart are a
+            // "track" too, and the second one, back at the spot by the next Wi-Fi position, is a spike.
+            boolean spike = !(tracked(a, p) && tracked(p, b)) && meters(a, b) <= SPIKE_RETURN_M
                     && Duration.between(p.ts(), b.ts()).compareTo(SPIKE_MAX) <= 0;
             if (!spike) out.add(pts.get(i));
         }
