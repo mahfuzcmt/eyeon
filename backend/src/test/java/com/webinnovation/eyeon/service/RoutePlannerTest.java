@@ -75,6 +75,25 @@ class RoutePlannerTest {
         assertTrue(points <= 2, "points drawn: " + points);
     }
 
+    /** The same watch, 19:31-19:35 Dhaka: two weak GPS fixes 100 s apart drew a solid 45 m line and a dashed one back. */
+    @Test
+    void two_stray_gps_fixes_in_a_row_at_a_still_spot_are_not_a_track() {
+        Instant t = Instant.parse("2026-12-25T13:30:44Z");
+        List<Pt> pts = List.of(
+                new Pt(t, 23.732152, 90.420205, 0, false),
+                new Pt(t.plusSeconds(47), 23.732035, 90.420215, 6, true),
+                new Pt(t.plusSeconds(100), 23.732152, 90.420205, 0, false),
+                new Pt(t.plusSeconds(147), 23.732308, 90.420547, 3, true),
+                new Pt(t.plusSeconds(201), 23.732152, 90.420205, 0, false),
+                new Pt(t.plusSeconds(301), 23.732152, 90.420205, 0, false));
+
+        List<Piece> pieces = RoutePlanner.plan(pts);
+
+        assertTrue(pieces.stream().noneMatch(p -> p.kind() == Kind.TRACK), "no solid line");
+        assertTrue(pieces.stream().flatMap(p -> p.points().stream())
+                .allMatch(p -> StayDetector.meters(p.lat(), p.lng(), 23.732152, 90.420205) < 30), "nothing drawn away from the spot");
+    }
+
     @Test
     void a_walk_that_turns_round_keeps_its_far_end() {
         // 13 m per fix out to 130 m and back along the same line: a GPS track is left as it is.
