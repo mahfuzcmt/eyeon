@@ -96,6 +96,8 @@ public class RouteService {
         List<RoutePlanner.Pt> pts = new ArrayList<>();
         for (Location l : locations.findHistory(orgId, imei, from, to, 20_000)) {
             if (!l.valid() || (l.latitude() == 0 && l.longitude() == 0)) continue;
+            RoutePlanner.Pt last = pts.isEmpty() ? null : pts.get(pts.size() - 1);
+            if (l.source() != null && RoutePlanner.coarseAround(last, l.latitude(), l.longitude(), l.accuracyM())) continue;
             pts.add(new RoutePlanner.Pt(l.ts(), l.latitude(), l.longitude(), l.speed(), l.source() == null));
         }
         boolean pending = false;

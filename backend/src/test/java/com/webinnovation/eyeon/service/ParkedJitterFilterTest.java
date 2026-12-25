@@ -473,4 +473,45 @@ class ParkedJitterFilterTest {
         ParkedJitterFilter.Position other = f.apply("357445100734769", 23.751340, 90.390702, 0, tick(), null).position();
         assertThat(other).isEqualTo(new ParkedJitterFilter.Position(23.751340, 90.390702));
     }
+
+    /**
+     * Watch 1378748302 on production, 2026-12-25 19:37-19:53 Dhaka, not moved since 15:30:
+     * {seconds, lat, lng, speed, Wi-Fi accuracy or -1 for a GPS fix}. The "195 m" answers are one
+     * fixed point 91 m from where the watch lay.
+     */
+    private static final double[][] COARSE_WIFI = {
+            {0, 23.732155, 90.420201, 0, 20}, {47, 23.732129, 90.420208, 0, 15}, {101, 23.732813, 90.420744, 0, 195},
+            {149, 23.732155, 90.420200, 0, 12}, {202, 23.732155, 90.420200, 0, 12}, {249, 23.731923, 90.419572, 3, -1},
+            {302, 23.732155, 90.420200, 0, 12}, {349, 23.732403, 90.420915, 7, -1}, {403, 23.732155, 90.420200, 0, 12},
+            {450, 23.732084, 90.420061, 2, -1}, {502, 23.732155, 90.420200, 0, 12}, {549, 23.732238, 90.420796, 11, -1},
+            {603, 23.732155, 90.420200, 0, 12}, {650, 23.732813, 90.420744, 0, 195}, {704, 23.732813, 90.420744, 0, 195},
+            {750, 23.732056, 90.420234, 2, -1}, {803, 23.732813, 90.420744, 0, 195}, {851, 23.732813, 90.420744, 0, 195},
+            {904, 23.732163, 90.420197, 0, 20}, {951, 23.732163, 90.420197, 0, 20},
+    };
+
+    @Test
+    void coarseWifiAnswersAroundAStillWatchDoNotMoveIt() {
+        ParkedJitterFilter f = new ParkedJitterFilter();
+        Instant start = Instant.parse("2026-12-25T13:37:25Z");
+        for (double[] p : COARSE_WIFI) {
+            ParkedJitterFilter.Result r = f.apply(IMEI, p[1], p[2], (int) p[3], start.plusSeconds((long) p[0]),
+                    p[4] < 0 ? null : (int) p[4]);
+            assertThat(ParkedJitterFilter.distanceM(23.732155, 90.420201, r.position().latitude(), r.position().longitude()))
+                    .as("at %d s", (long) p[0]).isLessThan(15);
+            if (p[0] > 0) assertThat(r.held()).as("at %d s", (long) p[0]).isTrue();
+        }
+    }
+
+    /** Coarse answers that put the tracker beyond their own accuracy from the last accurate one still move it. */
+    @Test
+    void coarseWifiFarFromTheLastAccurateAnswerStillMovesTheMarker() {
+        ParkedJitterFilter f = new ParkedJitterFilter();
+        Instant t = Instant.parse("2026-12-25T13:00:00Z");
+        for (int i = 0; i < 4; i++) f.apply(IMEI, 23.7510, 90.3905, 0, t.plusSeconds(i * 50L), 15);
+        // 330 m north, "accuracy 150 m": a jump, so believed once it has been repeated for JUMP_HOLD_S.
+        ParkedJitterFilter.Result r = null;
+        for (int i = 0; i < 5; i++) r = f.apply(IMEI, 23.7540, 90.3905, 0, t.plusSeconds(200 + i * 50L), 150);
+        assertThat(r.position()).isEqualTo(new ParkedJitterFilter.Position(23.7540, 90.3905));
+        assertThat(r.held()).isFalse();
+    }
 }

@@ -92,6 +92,18 @@ import java.util.concurrent.ConcurrentHashMap;
  * for one report (about 50 s) and then followed report by report. Cost: a real move of 30-80 m
  * that stays on Wi-Fi shows about four minutes late.
  *
+ * <p>2026-12-25 ("stayed in the same place since 15:30 but showing jumping", the same watch): for
+ * the same five access points the geolocation service sometimes answers with one fixed point 91 m
+ * away and "accuracy 195 m" instead of the usual 12-20 m. One such answer was held as a stray, but
+ * the next one - the same point again, or the next but one after a GPS fix had undone the first
+ * move - agreed with it and moved the marker; the following accurate answer moved it back. Eight
+ * such trips of 91 m between 16:00 and 19:53 Dhaka, each lasting one to four minutes. A Wi-Fi
+ * position coarser than {@link #ANCHOR_ACCURACY_M} whose accuracy circle contains an accurate one
+ * from the last {@link #ANCHOR_S} is now held when the marker is on that accurate one. Cost: someone
+ * who leaves and is then located only coarsely stays shown at the old place until an accurate
+ * answer or a GPS fix arrives, the coarse answers land beyond their own accuracy from it, or ten
+ * minutes pass. Replayed over that day's positions from 15:30: 16 marker moves before, none after.
+ *
  * <p>State is in memory: after a restart the first fix becomes the shown position.
  */
 @Component
@@ -246,6 +258,16 @@ public class ParkedJitterFilter {
                     s.shownAt = at;
                     return new Result(s.shown, true);
                 }
+            }
+            // A coarse Wi-Fi answer says "somewhere in this circle". While an accurate one from the last
+            // few minutes lies inside the circle and the marker is on it, the answer does not contradict
+            // it: nothing moves and nothing is left pending (two such answers in a row used to agree
+            // with each other and take the marker along).
+            if (wifiAccuracyM != null && !accurateWifi && s.shown != null && silentFor < SILENCE_S
+                    && s.anchor != null && at - s.anchorAt <= ANCHOR_S
+                    && distanceM(s.anchor, fix) <= wifiAccuracyM && distanceM(s.shown, s.anchor) <= RADIUS_M) {
+                s.pending = null;
+                return new Result(s.shown, true);
             }
             if (accurateWifi) {
                 s.anchor = fix;

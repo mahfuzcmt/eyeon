@@ -51,6 +51,64 @@ class RoutePlannerTest {
         assertEquals(2, pieces.get(0).points().size(), "the 5 m wobble is not a point");
     }
 
+    /** Watch 1378748302 on production, 2026-12-25 19:36-19:53 Dhaka: on one spot the whole time. */
+    @Test
+    void a_still_watch_with_stray_fixes_between_wifi_positions_draws_no_star() {
+        Instant t = Instant.parse("2026-12-25T13:36:32Z");
+        // {seconds, lat, lng, speed, 1 = GPS}
+        double[][] rows = {
+                {0, 23.732426, 90.421302, 0, 1}, {53, 23.732155, 90.420201, 0, 0}, {100, 23.732129, 90.420208, 0, 0},
+                {154, 23.732813, 90.420744, 0, 0}, {202, 23.732155, 90.420200, 0, 0}, {255, 23.732155, 90.420200, 0, 0},
+                {302, 23.731923, 90.419572, 3, 1}, {355, 23.732155, 90.420200, 0, 0}, {402, 23.732403, 90.420915, 7, 1},
+                {456, 23.732155, 90.420200, 0, 0}, {503, 23.732084, 90.420061, 2, 1}, {555, 23.732155, 90.420200, 0, 0},
+                {602, 23.732238, 90.420796, 11, 1}, {656, 23.732155, 90.420200, 0, 0}, {703, 23.732813, 90.420744, 0, 0},
+                {757, 23.732813, 90.420744, 0, 0}, {803, 23.732056, 90.420234, 2, 1}, {856, 23.732813, 90.420744, 0, 0},
+                {904, 23.732813, 90.420744, 0, 0}, {957, 23.732163, 90.420197, 0, 0}, {1004, 23.732163, 90.420197, 0, 0},
+        };
+        List<Pt> pts = new ArrayList<>();
+        for (double[] r : rows) pts.add(new Pt(t.plusSeconds((long) r[0]), r[1], r[2], (int) r[3], r[4] == 1));
+
+        List<Piece> pieces = RoutePlanner.plan(pts);
+
+        // Only the way in from the first fix is left; before, 14 lines of up to 116 m out and back.
+        long points = pieces.stream().mapToLong(p -> p.points().size()).sum();
+        assertTrue(points <= 2, "points drawn: " + points);
+    }
+
+    @Test
+    void a_walk_that_turns_round_keeps_its_far_end() {
+        // 13 m per fix out to 130 m and back along the same line: a GPS track is left as it is.
+        List<Pt> pts = new ArrayList<>();
+        for (int i = 0; i <= 10; i++) pts.add(gps(i * 10, i * 13, 5));
+        for (int i = 9; i >= 0; i--) pts.add(gps(200 - i * 10, i * 13, 5));
+
+        List<Piece> pieces = RoutePlanner.plan(pts);
+
+        double far = pieces.stream().flatMap(p -> p.points().stream()).mapToDouble(Pt::lat).max().orElse(0);
+        assertTrue((far - 23.73) * 111_000 >= 115, "the line still reaches the turning point");
+    }
+
+    @Test
+    void going_somewhere_and_coming_back_much_later_is_not_a_spike() {
+        List<Pt> pts = List.of(wifi(0, 0), wifi(600, 200), wifi(1200, 0));
+
+        List<Piece> pieces = RoutePlanner.plan(pts);
+
+        assertEquals(3, pieces.stream().mapToLong(p -> p.points().size()).sum() - (pieces.size() - 1));
+    }
+
+    @Test
+    void a_coarse_estimate_whose_circle_holds_the_last_point_is_not_drawn() {
+        Pt spot = wifi(0, 0);
+        double lat91 = 23.73 + 91.0 / 111_000;
+
+        assertTrue(RoutePlanner.coarseAround(spot, lat91, 90.41, 195), "91 m away, accuracy 195 m");
+        assertTrue(!RoutePlanner.coarseAround(spot, lat91, 90.41, 20), "an accurate estimate is drawn");
+        assertTrue(!RoutePlanner.coarseAround(spot, 23.73 + 400.0 / 111_000, 90.41, 195), "beyond its own accuracy");
+        assertTrue(!RoutePlanner.coarseAround(null, lat91, 90.41, 195), "the first point of the day");
+        assertTrue(!RoutePlanner.coarseAround(spot, lat91, 90.41, null));
+    }
+
     @Test
     void a_long_track_is_cut_into_pieces_one_matching_call_can_take() {
         List<Pt> pts = new ArrayList<>();
