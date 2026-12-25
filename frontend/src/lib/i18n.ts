@@ -446,6 +446,35 @@ const STRINGS = {
     en: "Tap the start, a few turns on the way, and the end. If they take a different way for 2 minutes during the trip, you are told.",
     bn: "শুরুর জায়গা, পথের কয়েকটি মোড় আর শেষের জায়গায় ট্যাপ করুন। যাওয়া-আসার সময় ২ মিনিট অন্য পথে থাকলে আপনাকে জানানো হবে।",
   },
+  "route.step1": { en: "Where", bn: "কোথায়" },
+  "route.step2": { en: "Road", bn: "রাস্তা" },
+  "route.step3": { en: "When", bn: "কখন" },
+  "route.next": { en: "Next", bn: "পরবর্তী" },
+  "route.back": { en: "Back", bn: "পেছনে" },
+  "route.more": { en: "More options", bn: "আরও অপশন" },
+  "route.less": { en: "Fewer options", bn: "কম অপশন" },
+  "route.pickHint": {
+    en: "Pick the other place and the road is drawn for you. You do not need to draw.",
+    bn: "অন্য জায়গাটি বেছে নিন, রাস্তা নিজে থেকেই আঁকা হবে। আপনাকে আঁকতে হবে না।",
+  },
+  "route.autoHint": {
+    en: "This is the road between the two places. Wrong road? Click a point on the map that it should pass through.",
+    bn: "দুই জায়গার মাঝের রাস্তা এটি। রাস্তা ভুল হলে, যে জায়গা দিয়ে যাওয়া উচিত ম্যাপে সেখানে ক্লিক করুন।",
+  },
+  "route.looking": { en: "Looking for a trip they already made…", bn: "আগে করা যাত্রা খোঁজা হচ্ছে…" },
+  "route.noTrips7": {
+    en: "No trip was found in the last 7 days.",
+    bn: "গত ৭ দিনে কোনো যাত্রা পাওয়া যায়নি।",
+  },
+  "route.alsoBack": { en: "Also watch the way back (same road)", bn: "ফেরার পথও নজরে রাখুন (একই রাস্তা)" },
+  "route.alsoBackHint": {
+    en: "Hours for the way back: {from} – {to}. You can change them afterwards.",
+    bn: "ফেরার পথের সময়: {from} – {to}। পরে বদলাতে পারবেন।",
+  },
+  "route.backFailed": {
+    en: "The route was saved, but the way back could not be saved: {error}",
+    bn: "পথ সংরক্ষণ হয়েছে, কিন্তু ফেরার পথ সংরক্ষণ করা যায়নি: {error}",
+  },
   "route.TO": { en: "Way to {place}", bn: "{place}-এ যাওয়ার পথ" },
   "route.FROM": { en: "Way back from {place}", bn: "{place} থেকে ফেরার পথ" },
   "route.whenTO": {
