@@ -60,17 +60,15 @@ public final class OrgDtos {
             boolean seeAllDevices,
             int assignedDeviceCount,
             Instant lastLoginAt,
-            Instant createdAt
+            Instant createdAt,
+            /** Monthly charge in BDT per tracker (V41); set by a Super Admin, 500 by default. */
+            int subscriptionChargeBdt
     ) {
-        public static UserView of(User u) {
-            return of(u, 0);
-        }
-
-        public static UserView of(User u, int assignedDeviceCount) {
+        public static UserView of(User u, int assignedDeviceCount, int subscriptionChargeBdt) {
             return new UserView(
                     u.id(), u.orgId(), u.loginName(), u.phone(), u.fullName(),
                     u.role(), u.isActive(), u.seeAllDevices(), assignedDeviceCount,
-                    u.lastLoginAt(), u.createdAt());
+                    u.lastLoginAt(), u.createdAt(), subscriptionChargeBdt);
         }
     }
 
@@ -80,14 +78,26 @@ public final class OrgDtos {
             String phone,
             @NotBlank String fullName,
             @NotBlank String role,
-            @NotBlank @Size(min = 8) String password
-    ) {}
+            @NotBlank @Size(min = 8) String password,
+            /** Super Admin only; null = the default (500). */
+            Integer subscriptionChargeBdt
+    ) {
+        public UserCreate(String email, String phone, String fullName, String role, String password) {
+            this(email, phone, fullName, role, password, null);
+        }
+    }
 
     public record UserUpdate(
             String fullName,
             String phone,
             String role,
             Boolean isActive,
-            String password
-    ) {}
+            String password,
+            /** Super Admin only; null = keep. */
+            Integer subscriptionChargeBdt
+    ) {
+        public UserUpdate(String fullName, String phone, String role, Boolean isActive, String password) {
+            this(fullName, phone, role, isActive, password, null);
+        }
+    }
 }

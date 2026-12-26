@@ -218,6 +218,9 @@ function UserDialog({
   const [role, setRole] = useState<UserRole>(user?.role ?? "ORG_USER");
   const [password, setPassword] = useState("");
   const [isActive, setIsActive] = useState(user?.isActive ?? true);
+  // The price a customer pays: only a super admin sees or sets it (the server refuses anyone else).
+  const canSetCharge = myRole === "SUPER_ADMIN";
+  const [charge, setCharge] = useState(String(user?.subscriptionChargeBdt ?? 500));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEscapeKey(onCancel, !busy);
@@ -227,6 +230,10 @@ function UserDialog({
     setBusy(true);
     setError(null);
     try {
+      const chargeBdt = Number(charge);
+      if (canSetCharge && (!/^\d{1,6}$/.test(charge.trim()) || chargeBdt > 100000)) {
+        throw new Error(t("users.chargeInvalid"));
+      }
       if (isNew) {
         if (password.length < 8) {
           throw new Error(t("users.passwordTooShort"));
@@ -240,6 +247,7 @@ function UserDialog({
           phone: phone.trim() || undefined,
           role,
           password,
+          ...(canSetCharge ? { subscriptionChargeBdt: chargeBdt } : {}),
         });
       } else {
         const patch: UserUpdate = {
@@ -249,6 +257,7 @@ function UserDialog({
           isActive,
         };
         if (password.trim()) patch.password = password;
+        if (canSetCharge && chargeBdt !== user!.subscriptionChargeBdt) patch.subscriptionChargeBdt = chargeBdt;
         await onUpdate(user!.id, patch);
       }
     } catch (err) {
@@ -326,6 +335,23 @@ function UserDialog({
             ))}
           </select>
         </Field>
+
+        {canSetCharge && (
+          <Field label={t("users.charge")}>
+            <input
+              type="number"
+              inputMode="numeric"
+              className="input"
+              min={0}
+              max={100000}
+              step={1}
+              value={charge}
+              onChange={(e) => setCharge(e.target.value)}
+              required
+            />
+            <p className="mt-1 text-[13px] text-ink-500">{t("users.chargeHint")}</p>
+          </Field>
+        )}
 
         <Field label={t("users.password")}>
           <input

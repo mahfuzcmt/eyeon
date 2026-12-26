@@ -95,8 +95,10 @@ public class OrgController {
         // Names, emails and phone numbers of every member: admin screens only.
         requireAdmin();
         UUID orgId = TenantContext.requireOrgId();
+        Map<UUID, Integer> charges = userRepo.chargesByOrg(orgId);
         return userRepo.listByOrg(orgId).stream()
-                .map(u -> UserView.of(u, userDeviceRepo.countByUser(u.id())))
+                .map(u -> UserView.of(u, userDeviceRepo.countByUser(u.id()),
+                        charges.getOrDefault(u.id(), UserRepository.DEFAULT_CHARGE_BDT)))
                 .toList();
     }
 
@@ -117,14 +119,17 @@ public class OrgController {
         if (phone != null) requireFreePhone(phone, null);
         String role = normalizeRole(body.role());
         requireMayGrant(role);
+        Integer charge = requireMaySetCharge(body.subscriptionChargeBdt());
         UUID id = userRepo.createInOrg(orgId, email, phone,
                 passwordEncoder.encode(body.password()), body.fullName(), role);
+        if (charge != null) userRepo.updateCharge(id, orgId, charge);
         User created = userRepo.findById(id).orElseThrow();
 
         liveAudience.invalidate(TenantContext.requireOrgId());
         audit.record("USER_CREATE", "user", id.toString(),
-                Map.of("email", created.loginName(), "role", role));
-        return ResponseEntity.status(HttpStatus.CREATED).body(UserView.of(created));
+                Map.of("email", created.loginName(), "role", role,
+                        "subscriptionChargeBdt", charge != null ? charge : UserRepository.DEFAULT_CHARGE_BDT));
+        return ResponseEntity.status(HttpStatus.CREATED).body(view(created));
     }
 
     @PatchMapping("/me/users/{id}")
@@ -158,7 +163,9 @@ public class OrgController {
                 requireFreePhone(phone, id);
             }
         }
+        Integer charge = requireMaySetCharge(body.subscriptionChargeBdt());
         userRepo.update(id, orgId, body.fullName(), body.phone() == null ? null : body.phone().trim(), role, body.isActive());
+        if (charge != null) userRepo.updateCharge(id, orgId, charge);
 
         if (body.password() != null && !body.password().isBlank()) {
             if (body.password().length() < 8) {
@@ -178,7 +185,7 @@ public class OrgController {
         audit.record("USER_UPDATE", "user", id.toString(),
                 Map.of("fields", nonNullFields(body), "passwordChanged",
                         body.password() != null && !body.password().isBlank()));
-        return UserView.of(updated);
+        return view(updated);
     }
 
     /**
@@ -320,7 +327,7 @@ public class OrgController {
                 Map.of("seeAllDevices", body.seeAllDevices()));
 
         User updated = userRepo.findById(userId).orElseThrow();
-        return UserView.of(updated, userDeviceRepo.countByUser(userId));
+        return view(updated);
     }
 
     /**
@@ -374,6 +381,25 @@ public class OrgController {
 
     private static void requireAdmin() {
         TenantContext.requireAdmin();
+    }
+
+    private UserView view(User u) {
+        return UserView.of(u, userDeviceRepo.countByUser(u.id()), userRepo.chargeOf(u.id()));
+    }
+
+    /**
+     * The monthly subscription charge (V41) is the price a customer pays, so only a SUPER_ADMIN sets
+     * it; from anyone else a value is refused instead of silently dropped. Null = not sent.
+     */
+    static Integer requireMaySetCharge(Integer chargeBdt) {
+        if (chargeBdt == null) return null;
+        if (!ROLE_SUPER.equals(TenantContext.currentRole())) {
+            throw new ForbiddenException("Only a Super Admin can set the subscription charge");
+        }
+        if (chargeBdt < 0 || chargeBdt > 100_000) {
+            throw new DomainException("INVALID_CHARGE", "The subscription charge must be between 0 and 100000 BDT");
+        }
+        return chargeBdt;
     }
 
     /**

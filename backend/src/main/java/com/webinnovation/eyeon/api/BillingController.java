@@ -6,7 +6,9 @@ import com.webinnovation.eyeon.repository.SubscriptionRepository.Subscription;
 import com.webinnovation.eyeon.security.TenantContext;
 import com.webinnovation.eyeon.service.DeviceAccessService;
 import com.webinnovation.eyeon.service.SubscriptionService;
+import com.webinnovation.eyeon.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -30,6 +32,11 @@ public class BillingController {
 
     private final SubscriptionService subscriptionService;
     private final DeviceAccessService access;
+    private final UserRepository userRepo;
+
+    /** The bKash / Nagad number subscriptions are paid to (owner, 2026-12-26). */
+    @Value("${eyeon.billing.pay-number:01710080662}")
+    private String payNumber;
 
     /** List all subscriptions for the current org. */
     @GetMapping("/subscriptions")
@@ -50,6 +57,20 @@ public class BillingController {
                 .filter(s -> DeviceAccessService.canSee(access.visibleForCurrentUser(), s.deviceImei()))
                 .orElseThrow(() -> new NotFoundException("subscription", id.toString()));
         return SubscriptionView.of(sub, subscriptionService.getEffectiveStatus(sub.deviceImei()));
+    }
+
+    /** Where the caller sends the money, and how much per tracker per month (V41). */
+    public record PaymentInfoView(int monthlyChargeBdt, String payNumber, List<String> methods) {}
+
+    /**
+     * What the Subscription screen tells a user to do: send their monthly charge to the bKash /
+     * Nagad number before the expiry date. There is no payment gateway; a person confirms it.
+     */
+    @GetMapping("/payment-info")
+    public PaymentInfoView paymentInfo() {
+        TenantContext.requireOrgId();
+        return new PaymentInfoView(userRepo.chargeOf(TenantContext.currentUserId()), payNumber,
+                List.of("bKash", "Nagad"));
     }
 
     private String getEffectiveStatus(Subscription sub) {

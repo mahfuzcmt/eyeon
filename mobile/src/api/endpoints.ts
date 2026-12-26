@@ -739,6 +739,12 @@ export async function listMySubscriptions(): Promise<SubscriptionView[]> {
   return r.data;
 }
 
+/** The caller's monthly charge and the bKash / Nagad number to send it to. */
+export async function getPaymentInfo(): Promise<import("@/types").PaymentInfo> {
+  const r = await api.get<import("@/types").PaymentInfo>("/billing/payment-info");
+  return r.data;
+}
+
 /** Sponsor ads for the Home slider (public, platform-wide; managed by super admins on the web). */
 export async function listSponsorAds(): Promise<import("@/types").SponsorAd[]> {
   const r = await api.get<import("@/types").SponsorAd[]>("/public/sponsor-ads");

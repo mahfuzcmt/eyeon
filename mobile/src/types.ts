@@ -497,6 +497,15 @@ export interface UserDetail {
   assignedDeviceCount: number;
   lastLoginAt: string | null;
   createdAt: string;
+  /** Monthly charge in BDT per tracker (V41); missing from a server older than V41. */
+  subscriptionChargeBdt?: number;
+}
+
+/** Mirrors backend BillingController.PaymentInfoView. */
+export interface PaymentInfo {
+  monthlyChargeBdt: number;
+  payNumber: string;
+  methods: string[];
 }
 
 export interface UserCreate {
@@ -506,6 +515,8 @@ export interface UserCreate {
   phone?: string;
   role: UserRole;
   password: string;
+  /** Super admin only; left out = 500. */
+  subscriptionChargeBdt?: number;
 }
 
 export interface UserUpdate {
@@ -514,6 +525,8 @@ export interface UserUpdate {
   role?: UserRole;
   isActive?: boolean;
   password?: string;
+  /** Super admin only. */
+  subscriptionChargeBdt?: number;
 }
 
 /** Mirrors backend dto.NotificationDtos.NotificationSettingsView. */

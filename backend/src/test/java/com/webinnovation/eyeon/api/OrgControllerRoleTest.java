@@ -154,4 +154,40 @@ class OrgControllerRoleTest {
         assertThrows(DomainException.class,
                 () -> controller.updateUser(me, new UserUpdate(null, null, "ORG_USER", null, null)));
     }
+
+    /** V41: the monthly charge is the price a customer pays, so only a Super Admin sets it. */
+    @Test
+    void only_a_super_admin_sets_the_subscription_charge() {
+        actingAs("ORG_ADMIN");
+        UUID other = UUID.randomUUID();
+        user(other, "ORG_USER");
+        when(users.findByEmail(anyString())).thenReturn(Optional.empty());
+
+        assertThrows(ForbiddenException.class, () -> controller.createUser(
+                new UserCreate("x@x.test", null, "X", "ORG_USER", "password1", 300)));
+        assertThrows(ForbiddenException.class, () -> controller.updateUser(other,
+                new UserUpdate(null, null, null, null, null, 300)));
+        verify(users, never()).updateCharge(any(), any(), org.mockito.ArgumentMatchers.anyInt());
+
+        actingAs("SUPER_ADMIN");
+        controller.updateUser(other, new UserUpdate(null, null, null, null, null, 450));
+        verify(users).updateCharge(other, orgId, 450);
+        assertThrows(DomainException.class, () -> controller.updateUser(other,
+                new UserUpdate(null, null, null, null, null, -1)));
+    }
+
+    @Test
+    void a_user_created_without_a_charge_keeps_the_default() {
+        actingAs("SUPER_ADMIN");
+        UUID created = UUID.randomUUID();
+        user(created, "ORG_USER");
+        when(users.findByEmail(anyString())).thenReturn(Optional.empty());
+        when(users.createInOrg(any(), any(), any(), any(), any(), any())).thenReturn(created);
+
+        controller.createUser(new UserCreate("y@x.test", null, "Y", "ORG_USER", "password1"));
+        verify(users, never()).updateCharge(any(), any(), org.mockito.ArgumentMatchers.anyInt());
+
+        controller.createUser(new UserCreate("z@x.test", null, "Z", "ORG_USER", "password1", 400));
+        verify(users).updateCharge(created, orgId, 400);
+    }
 }

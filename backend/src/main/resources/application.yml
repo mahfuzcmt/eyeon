@@ -56,6 +56,9 @@ management:
       show-details: when-authorized
 
 eyeon:
+  billing:
+    # bKash / Nagad number the Subscription screen tells users to send their bill to.
+    pay-number: ${EYEON_PAY_NUMBER:01710080662}
   share:
     # Public host used to build share-location links (/share/{token}).
     base-url: ${EYEON_SHARE_BASE_URL:https://eyeongps.com}

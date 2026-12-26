@@ -30,6 +30,7 @@ export default function UserEditScreen() {
   const [role, setRole] = useState<UserRole>("ORG_USER");
   const [password, setPassword] = useState("");
   const [isActive, setIsActive] = useState(true);
+  const [charge, setCharge] = useState("500");
   const [busy, setBusy] = useState<"save" | "disable" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,6 +47,7 @@ export default function UserEditScreen() {
           setPhone(u.phone ?? "");
           setRole(u.role);
           setIsActive(u.isActive);
+          setCharge(String(u.subscriptionChargeBdt ?? 500));
         }
       })
       .catch((e) => setError(extractError(e).message))
@@ -74,6 +76,9 @@ export default function UserEditScreen() {
     if (isNew && !email.trim() && !phone.trim()) return setError(t("usr.errEmailOrPhone"));
     if (!fullName.trim()) return setError(t("usr.errName"));
     if ((isNew || password) && password.length < 8) return setError(t("acct.tooShort"));
+    // The price a customer pays: only a super admin sets it (the server refuses anyone else).
+    const chargeBdt = Number(charge);
+    if (iAmSuper && (!/^\d{1,6}$/.test(charge.trim()) || chargeBdt > 100000)) return setError(t("usr.errCharge"));
     setBusy("save");
     try {
       if (isNew) {
@@ -83,6 +88,7 @@ export default function UserEditScreen() {
           phone: phone.trim() || undefined,
           role,
           password,
+          ...(iAmSuper ? { subscriptionChargeBdt: chargeBdt } : {}),
         });
         // A new parent sees no one until people are assigned: go straight there.
         if (created.role === "ORG_USER") {
@@ -96,6 +102,7 @@ export default function UserEditScreen() {
       if (canPickRole && role !== original?.role) patch.role = role;
       if (!isSelf) patch.isActive = isActive;
       if (password) patch.password = password;
+      if (iAmSuper && chargeBdt !== original?.subscriptionChargeBdt) patch.subscriptionChargeBdt = chargeBdt;
       await updateOrgUser(original!.id, patch);
       router.back();
     } catch (e) {
@@ -157,6 +164,13 @@ export default function UserEditScreen() {
             ))}
           </View>
           {role !== "ORG_USER" ? <Hint>{t("usr.adminSeesAll")}</Hint> : null}
+        </Panel>
+      ) : null}
+
+      {iAmSuper ? (
+        <Panel>
+          <Field label={t("usr.charge")} value={charge} onChangeText={setCharge} keyboardType="number-pad" />
+          <Hint>{t("usr.chargeHint")}</Hint>
         </Panel>
       ) : null}
 
