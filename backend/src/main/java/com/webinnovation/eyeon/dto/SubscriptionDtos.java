@@ -5,11 +5,16 @@ import com.webinnovation.eyeon.repository.SubscriptionRepository.Subscription;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 public final class SubscriptionDtos {
 
     private SubscriptionDtos() {}
+
+    /** Subscriptions run by the Bangladesh calendar day, whatever zone the server is set to. */
+    private static final ZoneId DHAKA = ZoneId.of("Asia/Dhaka");
 
     /** Full subscription view for billing pages. */
     public record SubscriptionView(
@@ -34,11 +39,19 @@ public final class SubscriptionDtos {
         }
 
         public static SubscriptionView of(Subscription s, String effectiveStatus) {
-            LocalDate today = LocalDate.now();
+            return of(s, effectiveStatus, LocalDate.now(DHAKA));
+        }
+
+        /**
+         * Whole days from today to the due date. Until 2026-12-26 this read the days part of a
+         * {@link java.time.Period} ("1 month 6 days" gave 6), so a subscription due in 37 days
+         * showed "6 days left" and "expiring soon".
+         */
+        static SubscriptionView of(Subscription s, String effectiveStatus, LocalDate today) {
             LocalDate dueAt = s.nextDueAt();
 
             int daysUntilDue = dueAt != null
-                    ? (int) today.until(dueAt).getDays()
+                    ? (int) ChronoUnit.DAYS.between(today, dueAt)
                     : 0;
             boolean isExpiringSoon = daysUntilDue >= 0 && daysUntilDue <= 7;
             boolean isExpired = dueAt != null && dueAt.isBefore(today);
