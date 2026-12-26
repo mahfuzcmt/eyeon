@@ -4,6 +4,7 @@ import com.webinnovation.eyeon.repository.SubscriptionRepository;
 import com.webinnovation.eyeon.repository.SubscriptionRepository.BillingStats;
 import com.webinnovation.eyeon.repository.SubscriptionRepository.SubInfo;
 import com.webinnovation.eyeon.repository.SubscriptionRepository.Subscription;
+import com.webinnovation.eyeon.util.BillingDay;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -48,10 +49,13 @@ public class SubscriptionService {
             return true;
         }
 
-        SubInfo sub = subOpt.get();
+        return isExpired(subOpt.get(), BillingDay.today());
+    }
+
+    /** Blocked on {@code today}: SUSPENDED, CANCELLED, or the due date has passed. */
+    static boolean isExpired(SubInfo sub, LocalDate today) {
         String status = sub.status();
         LocalDate dueAt = sub.nextDueAt();
-        LocalDate today = LocalDate.now();
 
         // SUSPENDED or CANCELLED = blocked
         if ("SUSPENDED".equals(status) || "CANCELLED".equals(status)) {
@@ -72,10 +76,13 @@ public class SubscriptionService {
             return "NO_SUBSCRIPTION";
         }
 
-        SubInfo sub = subOpt.get();
+        return effectiveStatus(subOpt.get(), BillingDay.today());
+    }
+
+    /** The status as it counts on {@code today}: SUSPENDED once past due, GRACE in the last 3 days. */
+    static String effectiveStatus(SubInfo sub, LocalDate today) {
         String status = sub.status();
         LocalDate dueAt = sub.nextDueAt();
-        LocalDate today = LocalDate.now();
 
         // If past due date
         if (dueAt != null && dueAt.isBefore(today)) {
@@ -139,7 +146,7 @@ public class SubscriptionService {
 
         Subscription sub = subOpt.get();
         LocalDate currentDue = sub.nextDueAt();
-        LocalDate today = LocalDate.now();
+        LocalDate today = BillingDay.today();
 
         // If already past due, extend from today
         LocalDate baseDate = currentDue.isBefore(today) ? today : currentDue;
