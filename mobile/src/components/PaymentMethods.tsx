@@ -1,8 +1,10 @@
+import { useEffect, useState } from "react";
 import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { getPaymentInfo } from "@/api/endpoints";
 import { CONTACT, whatsappLink } from "@/contact";
 import { useI18n } from "@/i18n";
 import { colors, radius, space } from "@/theme";
-import type { SubscriptionView } from "@/types";
+import type { PaymentInfo, SubscriptionView } from "@/types";
 
 /**
  * Plain badges in the brands' colours, not the official logos: put the logo files from bKash and
@@ -15,23 +17,70 @@ const METHODS = [
 const MAX_LISTED = 5;
 
 /**
- * "Pay with bKash / Nagad" (same as the web's Subscription tab). There is no payment gateway yet,
- * so a button opens WhatsApp to EyeOn with the trackers to renew, and a person confirms the
- * payment. When the gateway exists, only what the button opens changes.
+ * How to pay the subscription bill (same as the web's Subscription tab): send the user's monthly
+ * charge (set by a super admin, V41) to the bKash / Nagad number before the expiry date, then tell
+ * EyeOn on WhatsApp. There is no payment gateway, so a person confirms the payment.
  */
 export function PaymentMethods({ subscriptions }: { subscriptions: SubscriptionView[] }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [info, setInfo] = useState<PaymentInfo | null>(null);
+  useEffect(() => {
+    let alive = true;
+    getPaymentInfo()
+      .then((i) => {
+        if (alive) setInfo(i);
+      })
+      .catch(() => {
+        /* the buttons below still work without the instruction */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const due = subscriptions.filter((s) => s.isExpired || s.isExpiringSoon || s.effectiveStatus !== "ACTIVE");
   const listed = (due.length > 0 ? due : subscriptions).slice(0, MAX_LISTED).map((s) => s.deviceImei);
 
+  const tag = locale === "bn" ? "bn-BD" : "en-GB";
+  const num = (n: number) => n.toLocaleString(tag);
+  const billed = subscriptions.filter((s) => s.effectiveStatus !== "CANCELLED");
+  // ISO dates sort as text; the earliest one is the date to pay before.
+  const first = billed.map((s) => s.nextDueAt).sort()[0];
+  const ended = billed.some((s) => s.nextDueAt === first && s.isExpired);
+  const firstText = first ? new Date(first).toLocaleDateString(tag, { day: "numeric", month: "short", year: "numeric" }) : null;
+  const total = info ? info.monthlyChargeBdt * billed.length : 0;
+
   function pay(method: string) {
-    const message = t("pay.message").replace("{method}", method) + (listed.length > 0 ? `\nIMEI: ${listed.join(", ")}` : "");
+    const message =
+      t("pay.message").replace("{method}", method) +
+      (info && billed.length > 0 ? `\n৳${total}` : "") +
+      (listed.length > 0 ? `\nIMEI: ${listed.join(", ")}` : "") +
+      "\nTrxID: ";
     Linking.openURL(whatsappLink(message)).catch(() => Alert.alert(t("support.title"), CONTACT.phoneDisplay));
   }
 
   return (
     <View style={styles.wrap}>
       <Text style={styles.title}>{t("pay.title")}</Text>
+      {info ? (
+        <View style={styles.box}>
+          <Text style={styles.text}>{t("pay.instruction").replace("{amount}", num(info.monthlyChargeBdt))}</Text>
+          <Text style={styles.numberLabel}>{t("pay.numberLabel")}</Text>
+          {/* Long-press to copy: the app has no clipboard module. */}
+          <Text style={styles.number} selectable>{info.payNumber}</Text>
+          {billed.length > 1 ? (
+            <Text style={styles.strong}>
+              {t("pay.total").replace("{n}", num(billed.length)).replace("{total}", num(total))}
+            </Text>
+          ) : null}
+          {firstText ? (
+            <Text style={[styles.strong, { color: ended ? colors.danger : colors.warn }]}>
+              {t(ended ? "pay.ended" : "pay.before").replace("{date}", firstText)}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+      <Text style={styles.note}>{t("pay.after")}</Text>
       <View style={styles.row}>
         {METHODS.map((m) => (
           <Pressable
@@ -56,6 +105,11 @@ export function PaymentMethods({ subscriptions }: { subscriptions: SubscriptionV
 const styles = StyleSheet.create({
   wrap: { gap: space.sm },
   title: { color: colors.text, fontSize: 15, fontWeight: "800" },
+  box: { gap: 4, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  text: { color: colors.text, fontSize: 15, lineHeight: 21 },
+  numberLabel: { color: colors.textDim, fontSize: 13, marginTop: 4 },
+  number: { color: colors.text, fontSize: 24, fontWeight: "800", letterSpacing: 1 },
+  strong: { color: colors.text, fontSize: 15, fontWeight: "700", lineHeight: 21 },
   row: { flexDirection: "row", gap: space.sm },
   button: {
     flex: 1,

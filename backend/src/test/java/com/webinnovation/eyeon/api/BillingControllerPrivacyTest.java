@@ -28,7 +28,8 @@ class BillingControllerPrivacyTest {
     private final UUID orgId = UUID.randomUUID();
     private final SubscriptionService subs = mock(SubscriptionService.class);
     private final DeviceAccessService access = mock(DeviceAccessService.class);
-    private final BillingController controller = new BillingController(subs, access);
+    private final BillingController controller = new BillingController(subs, access,
+            org.mockito.Mockito.mock(com.webinnovation.eyeon.repository.UserRepository.class));
 
     private final Subscription mine = sub("111111111111111");
     private final Subscription other = sub("222222222222222");

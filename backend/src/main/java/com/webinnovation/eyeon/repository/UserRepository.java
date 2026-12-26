@@ -18,6 +18,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class UserRepository {
 
+    /** What a user pays per tracker per month unless a Super Admin set another amount. */
+    public static final int DEFAULT_CHARGE_BDT = 500;
+
     private final NamedParameterJdbcTemplate jdbc;
 
     private static final RowMapper<User> ROW_MAPPER = (rs, rn) -> new User(
@@ -154,6 +157,30 @@ public class UserRepository {
                 VALUES (:id, :orgId, :email, :phone, :passwordHash, :fullName, :role)
                 """, params);
         return id;
+    }
+
+    /** Monthly subscription charge in BDT per tracker (V41); {@link #DEFAULT_CHARGE_BDT} for an unknown user. */
+    public int chargeOf(UUID userId) {
+        List<Integer> rows = jdbc.queryForList(
+                "SELECT subscription_charge_bdt FROM users WHERE id = :id",
+                new MapSqlParameterSource("id", userId), Integer.class);
+        return rows.isEmpty() || rows.get(0) == null ? DEFAULT_CHARGE_BDT : rows.get(0);
+    }
+
+    /** The charge of every user of an organization, by user id. */
+    public java.util.Map<UUID, Integer> chargesByOrg(UUID orgId) {
+        java.util.Map<UUID, Integer> out = new java.util.HashMap<>();
+        jdbc.query("SELECT id, subscription_charge_bdt FROM users WHERE org_id = :orgId",
+                new MapSqlParameterSource("orgId", orgId),
+                rs -> { out.put(rs.getObject("id", UUID.class), rs.getInt("subscription_charge_bdt")); });
+        return out;
+    }
+
+    public int updateCharge(UUID id, UUID orgId, int chargeBdt) {
+        return jdbc.update("""
+                UPDATE users SET subscription_charge_bdt = :charge, updated_at = now()
+                 WHERE id = :id AND org_id = :orgId
+                """, new MapSqlParameterSource("id", id).addValue("orgId", orgId).addValue("charge", chargeBdt));
     }
 
     public int update(UUID id, UUID orgId, String fullName, String phone, String role, Boolean isActive) {

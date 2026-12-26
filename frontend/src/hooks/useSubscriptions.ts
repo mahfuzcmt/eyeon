@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import type { SubscriptionView } from "@/types/domain";
+import type { PaymentInfo, SubscriptionView } from "@/types/domain";
 
 /**
  * Hook for fetching user's org subscriptions (billing view).
@@ -76,4 +76,26 @@ export function useSubscription(id: string | null) {
   }, [refresh]);
 
   return { subscription, loading, error, refresh };
+}
+
+/** The caller's monthly charge and the number to send it to; null until loaded or when it fails. */
+export function usePaymentInfo(): PaymentInfo | null {
+  const [info, setInfo] = useState<PaymentInfo | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .get<PaymentInfo>("/billing/payment-info")
+      .then((r) => {
+        if (alive) setInfo(r.data);
+      })
+      .catch(() => {
+        /* the buttons below still work without the instruction */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  return info;
 }
