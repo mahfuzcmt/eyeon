@@ -2,19 +2,16 @@ package com.webinnovation.eyeon.dto;
 
 import com.webinnovation.eyeon.repository.SubscriptionRepository.BillingStats;
 import com.webinnovation.eyeon.repository.SubscriptionRepository.Subscription;
+import com.webinnovation.eyeon.util.BillingDay;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 public final class SubscriptionDtos {
 
     private SubscriptionDtos() {}
-
-    /** Subscriptions run by the Bangladesh calendar day, whatever zone the server is set to. */
-    private static final ZoneId DHAKA = ZoneId.of("Asia/Dhaka");
 
     /** Full subscription view for billing pages. */
     public record SubscriptionView(
@@ -39,7 +36,7 @@ public final class SubscriptionDtos {
         }
 
         public static SubscriptionView of(Subscription s, String effectiveStatus) {
-            return of(s, effectiveStatus, LocalDate.now(DHAKA));
+            return of(s, effectiveStatus, BillingDay.today());
         }
 
         /**

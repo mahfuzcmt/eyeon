@@ -1,5 +1,6 @@
 package com.webinnovation.eyeon.repository;
 
+import com.webinnovation.eyeon.util.BillingDay;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -163,7 +164,7 @@ public class SubscriptionRepository {
 
     /** Creates a trial subscription (30 days active + 3 days grace = 33 days total). */
     public UUID createTrialSubscription(UUID orgId, String imei) {
-        LocalDate now = LocalDate.now();
+        LocalDate now = BillingDay.today();
         LocalDate dueAt = now.plusDays(33); // 30 days active + 3 days grace period included
         UUID id = UUID.randomUUID();
 
@@ -209,7 +210,7 @@ public class SubscriptionRepository {
 
     /** Find subscriptions due within N days (for admin alerts). */
     public List<Subscription> findDueSoon(int days) {
-        LocalDate threshold = LocalDate.now().plusDays(days);
+        LocalDate threshold = BillingDay.today().plusDays(days);
         return jdbc.query(
                 FULL_SELECT + """
                         WHERE status IN ('ACTIVE', 'GRACE')
@@ -223,7 +224,7 @@ public class SubscriptionRepository {
 
     /** Find expired subscriptions (past due and not active). */
     public List<Subscription> findExpired() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = BillingDay.today();
         return jdbc.query(
                 FULL_SELECT + """
                         WHERE (status = 'SUSPENDED' OR (status IN ('ACTIVE', 'GRACE') AND next_due_at < :today))
@@ -316,7 +317,7 @@ public class SubscriptionRepository {
 
     /** Create subscription for existing device (admin action). */
     public UUID createSubscriptionForDevice(UUID orgId, String imei, String planTier, int monthlyPriceBdt, int days) {
-        LocalDate now = LocalDate.now();
+        LocalDate now = BillingDay.today();
         LocalDate dueAt = now.plusDays(days);
         UUID id = UUID.randomUUID();
 
@@ -349,7 +350,7 @@ public class SubscriptionRepository {
     ) {}
 
     public BillingStats getStats() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = BillingDay.today();
         LocalDate in7Days = today.plusDays(7);
 
         return jdbc.queryForObject("""
