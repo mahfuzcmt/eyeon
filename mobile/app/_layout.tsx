@@ -16,6 +16,9 @@ export default function RootLayout() {
           screenOptions={{
             headerShown: false,
             contentStyle: { backgroundColor: colors.bg },
+            // iOS labels the back button with the previous route's name, which for the
+            // tab group is the folder name "(tabs)". Show the chevron alone.
+            headerBackButtonDisplayMode: "minimal",
           }}
         >
           <Stack.Screen
