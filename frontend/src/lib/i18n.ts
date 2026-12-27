@@ -865,7 +865,7 @@ const STRINGS = {
     en: "Send ৳{amount} for each tracker, every month, to this bKash or Nagad number before the expiry date.",
     bn: "মেয়াদ শেষ হওয়ার আগে প্রতিটি ট্র্যাকারের জন্য প্রতি মাসে ৳{amount} এই বিকাশ বা নগদ নম্বরে পাঠান।",
   },
-  "pay.numberLabel": { en: "bKash / Nagad number", bn: "বিকাশ / নগদ নম্বর" },
+  "pay.numberLabel": { en: "Send Money to this bKash / Nagad number", bn: "বিকাশ / নগদ নাম্বারে সেন্ড মানি করুন" },
   "pay.before": { en: "Pay before {date}.", bn: "{date}-এর আগে টাকা পাঠান।" },
   "pay.ended": {
     en: "Your subscription ended on {date}. Send the payment now to keep using EyeOn.",
